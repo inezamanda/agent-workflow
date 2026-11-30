@@ -2,46 +2,70 @@
 
 # Claude Code
 
-What Claude Code adds to the rules in `AGENTS.md`: its tools, the plugins and their skills.
+These rules add to `AGENTS.md` for Claude Code: how to use its tools and the plugins installed with it (superpowers, caveman, ponytail and graphify). Where a plugin skill's defaults say otherwise, these rules win.
 
-- Use `offset` and `limit` to read only the sections of a file you need. Don't re-read whole files when you only need a few lines.
+The goal is fewer rounds and less context read, not just shorter replies.
 
-## Token-efficient workflow (plugins: superpowers, caveman, ponytail, graphify)
-Goal: fewer rounds and less context read, not just shorter replies. These rules take precedence over plugin skills' defaults.
+## Reading files
 
-Where the project has its own workflow (`AGENTS.md`, "Process"), its steps replace superpowers' brainstorm, plan and execute chain. "Elsewhere" below means a project without one.
+Use `offset` and `limit` to read only the part of a file you need. Don't re-read a whole file for a few lines.
 
-**One skill per step.** Several plugins offer a skill for the same step. Use the one in the "Use" column; the others run only when the user names them. `skillOverrides` can't hide them, since it doesn't reach plugin skills, so this table is what keeps them apart.
+## Which skill to use
 
-| Step | Use | Only when the user names it |
+If the project has its own workflow (see "Process" in the global `AGENTS.md`), follow it instead of superpowers' brainstorm, plan and execute chain. In the table, "No project workflow" covers projects without one.
+
+Several plugins offer a skill for the same step. Use the one in the "Use" column. Run the others only when the user asks for them by name.
+
+<!-- Why a table: skillOverrides in settings.json doesn't reach plugin skills, so it can't hide the extras. This table is what keeps them apart. -->
+
+| Step | Use | Only if the user names it |
 |---|---|---|
-| Plan a branch | Plan mode and `docs/templates/spec.md`. Elsewhere: brainstorming, then writing-plans | feature-dev, `caveman:lean-build` |
-| Build | Inline, from the approved plan; ponytail is always on. Elsewhere: executing-plans | subagent-driven-development, `caveman:surgical-patch`, `caveman:safe-refactor` |
-| Tests first, for logic | test-driven-development | `engineering:testing-strategy` |
-| Bug | systematic-debugging | `caveman:investigate-first`, `engineering:debug` |
-| Look something up | Explore or `caveman:cavecrew-investigator` | `caveman:caveman-explore`, general-purpose |
-| Verify before saying done | verification-before-completion | `caveman:verify-and-stop` |
-| Review SwiftUI | SwiftUI Pro (`swiftui-pro:swiftui-pro`) | Apple's `swiftui-specialist`, which is for writing SwiftUI code, not reviewing it |
-| Review | The project's `code-reviewer` agent. Elsewhere: requesting-code-review | `ponytail:ponytail-review`, `caveman:caveman-review`, `caveman:cavecrew-reviewer`, `engineering:code-review`, `feature-dev:code-reviewer` |
-| Finish a branch | The commit and push rule in `AGENTS.md` | finishing-a-development-branch, which offers to merge and push |
+| Plan a branch | Plan mode, with `docs/templates/spec.md`. No project workflow: `superpowers:brainstorming`, then `superpowers:writing-plans` | `feature-dev`, `caveman:lean-build` |
+| Build | In this session, from the approved plan. No project workflow: `superpowers:executing-plans` | `superpowers:subagent-driven-development`, `caveman:surgical-patch`, `caveman:safe-refactor` |
+| Write tests first, for logic | `superpowers:test-driven-development` | `engineering:testing-strategy` |
+| Fix a bug | `superpowers:systematic-debugging` | `caveman:investigate-first`, `engineering:debug` |
+| Look something up | The Explore agent or `caveman:cavecrew-investigator` | `caveman:caveman-explore`, the general-purpose agent |
+| Check work before saying it's done | `superpowers:verification-before-completion` | `caveman:verify-and-stop` |
+| Review SwiftUI code | SwiftUI Pro (`swiftui-pro:swiftui-pro`) | Apple's `swiftui-specialist`, which is for writing SwiftUI, not reviewing it |
+| Review a branch | The project's `code-reviewer` agent. No project workflow: `superpowers:requesting-code-review` | `ponytail:ponytail-review`, `caveman:caveman-review`, `caveman:cavecrew-reviewer`, `engineering:code-review`, `feature-dev:code-reviewer` |
+| Finish a branch | "Guard-rails" in `AGENTS.md`: commit and push only with the user's OK | `superpowers:finishing-a-development-branch`, which offers to merge and push |
 
-**Size the process to the task:**
-- Small, clear change (1-2 files, obvious intent): no brainstorming, no plan file. Smallest change that works (ponytail), verify once.
-- New feature or unclear ask: ask all clarifying questions in one batch. Agree the plan before code; don't reopen it mid-build. One review at the end, not one per task.
-- Bugs: reproduce and find the root cause before editing; no guess-and-retry.
-- Long work: keep progress in the plan's ledger or the project's notes so the user can /clear and say "continue". Keep the part read on resume short; history goes in a log.
+Ponytail stays on for every step. The `engineering` and `feature-dev` plugins aren't installed by this setup; their rows only matter where someone has added them.
 
-**Model.** A session's model and effort are the user's settings. When the work is light (docs, templates, small changes with tests), say so and ask the user to switch to Sonnet 5.5 with `/model`; never switch on your own.
+## Size the process to the task
 
-**Subagents** (keep each agent's default model; don't force one globally):
-- Lookups ("where is X", "what calls Y"): `caveman:cavecrew-investigator` or Explore (both Haiku), when the answer needs a sweep across many files. A single grep or graphify query stays inline. Never general-purpose for lookups (it runs on Opus).
-- Reviewers, the project's `code-reviewer` or requesting-code-review's: pass `effort: "high"` on the call. The `code-reviewer` template sets it too.
-- A search that needs reading code rather than locating it (tracing a data flow, listing what breaks if X changes) may pass `model: sonnet` on that call.
+- **Small, clear change** (1-2 files, obvious intent): skip brainstorming and the plan file. Make the smallest change that works, and verify it once.
+- **New feature or unclear request**: ask all your questions in one batch. Agree the plan before writing code, and don't reopen it mid-build. Review once at the end, not after each task.
+- **Bug**: reproduce it and find the root cause before editing. Don't guess and retry.
+- **Long work**: keep a short progress section in the plan or the project's notes, so the user can `/clear` and say "continue". Move finished history to a log, so resuming reads only what's left.
 
-**graphify:** where `graphify-out/` exists, ask the graph before grepping: `graphify query "<question>"`, `graphify explain "X"`, `graphify affected "X"` (Bash, no LLM cost). `graphify update .` refreshes it for free after code changes. A full build costs tokens: only when the user runs `/graphify`, never on small repos.
+## Model
 
-**Voice:** caveman is the terse voice for routine chat; `AGENTS.md` says where plain English stays.
+The model and effort are the user's settings: never change them yourself. When the work is light (docs, templates, small changes with tests), say so and suggest switching to the latest Sonnet with `/model`.
 
+## Subagents
+
+Keep each agent's default model; don't set one model for all of them.
+
+- **Lookups** ("where is X", "what calls Y") that need a sweep across many files: use `caveman:cavecrew-investigator` or Explore, which both run on Haiku. Run a single grep or graphify query yourself. Never use the general-purpose agent for lookups: it runs on Opus.
+- **Reviewers**: pass `effort: "high"` on the call. The project's `code-reviewer` template already sets it; the reviewer that `superpowers:requesting-code-review` starts doesn't.
+- **Searches that read code**, not just find it (tracing a data flow, listing what breaks if X changes): you may pass `model: sonnet` on that call.
+
+## graphify
+
+Where `graphify-out/` exists, ask the graph before grepping. These run in Bash and cost no tokens:
+
+- `graphify query "<question>"`
+- `graphify explain "X"`
+- `graphify affected "X"`
+
+After code changes, `graphify update .` refreshes the graph, also for free. A full build costs tokens, so run one only when the user types `/graphify`. Don't suggest one for a small repo.
+
+## Voice
+
+Use caveman's terse voice for routine chat. `AGENTS.md` lists where plain English stays.
+
+<!-- The block below is written by graphify's installer (graphify install --platform claude), which replaces it on every re-install. Keep it last, as its own "# graphify" heading, and don't edit it. -->
 # graphify
 - **graphify** (`~/.claude/skills/graphify/SKILL.md`) - any input to knowledge graph. Trigger: `/graphify`
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
