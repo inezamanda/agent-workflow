@@ -20,7 +20,7 @@ Several plugins offer a skill for the same step. Use the one in the "Use" column
 
 | Step | Use | Only if the user names it |
 |---|---|---|
-| Plan a branch | Plan mode, with `docs/templates/spec.md`. No project workflow: `superpowers:brainstorming`, then `superpowers:writing-plans` | `feature-dev`, `caveman:lean-build` |
+| Plan a branch | Plan mode: question the design with `grill-me`, then write the spec from `docs/templates/spec.md`. While planning, grill-me's rounds and recommended answers apply, an exception to principle 1; mid-branch questions follow principle 1. No project workflow: `superpowers:brainstorming`, then `superpowers:writing-plans` | `feature-dev`, `caveman:lean-build`, `grill-with-docs`, `wayfinder` |
 | Build | In this session, from the approved plan. No project workflow: `superpowers:executing-plans` | `superpowers:subagent-driven-development`, `caveman:surgical-patch`, `caveman:safe-refactor` |
 | Write tests first, for logic | `superpowers:test-driven-development` | `engineering:testing-strategy` |
 | Fix a bug | `superpowers:systematic-debugging` | `caveman:investigate-first`, `engineering:debug` |

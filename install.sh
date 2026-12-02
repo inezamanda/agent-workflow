@@ -179,7 +179,8 @@ machine() {
     plugins \
         caveman@caveman=JuliusBrussee/caveman \
         ponytail@ponytail=DietrichGebert/ponytail \
-        superpowers@claude-plugins-official=anthropics/claude-plugins-official
+        superpowers@claude-plugins-official=anthropics/claude-plugins-official \
+        mattpocock-skills@claude-plugins-official=anthropics/claude-plugins-official
     graphify_tool
 }
 
