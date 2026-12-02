@@ -8,6 +8,7 @@ It gives you:
 - **Guardrails**: git hooks, CI checks and a Claude Code hook that catch common mistakes, such as committing to `main` or editing a protected file.
 - **Templates**: a spec, a decisions log and an edge list for each branch, plus a contributing guide and a pull request template.
 - **Plugins and skills**: a curated set for Claude Code, with extras for Swift and SwiftUI apps.
+- **Memory**: project facts in `docs/memory/`, kept accurate from finished sessions by `agent-workflow dream` (experimental).
 
 It's tuned for apps on Apple platforms, but most of it works for any project. I didn't write it for others to use, but you're welcome to borrow from it.
 
@@ -18,6 +19,7 @@ It's tuned for apps on Apple platforms, but most of it works for any project. I 
 - [What a project gets](#what-a-project-gets)
 - [Guardrails](#guardrails)
 - [Plugins](#plugins)
+- [Memory and dreaming](#memory-and-dreaming)
 - [Updating](#updating)
 - [Special cases](#special-cases)
 - [Repository layout](#repository-layout)
@@ -93,6 +95,7 @@ Without the plugins, the principles and templates still work: delete the plugin 
 - `docs/principles.md`: how work is planned, proven, reviewed and committed.
 - `CONTRIBUTING.md`: commits, branches and pull requests.
 - `docs/templates/`: the spec, decisions log and edge list templates.
+- `docs/memory/README.md`: the index of the project's [memory](#memory-and-dreaming), empty until the first dream.
 - `.gitattributes`, which merges `docs/decisions.md` with `union` so the decisions log rarely conflicts.
 
 **Git hooks**
@@ -168,6 +171,71 @@ These guard against mistakes, not against someone determined to get past them: t
 
 - [claude-obsidian](https://github.com/AgriciDaniel/claude-obsidian), if you keep project notes in an Obsidian vault.
 
+## Memory and dreaming
+
+Experimental. The design, and what was tested, is in [`docs/dreaming.md`](docs/dreaming.md).
+
+### What memory is here
+
+A project already keeps what it has learned: lessons go in the principles, choices in the decisions log, and the state of a branch in its spec. **Memory** is for the rest: facts that are neither rules nor decisions, such as how something works, where it lives, a tool's quirk or why a bug happened. Each fact is one short note in `docs/memory/`. The notes live beside the other notes, so they're private when `docs/` is, and every agent tool reads them the same way.
+
+Sessions load only the index, `docs/memory/README.md`, which `AGENTS.md` lists and `CLAUDE.md` imports. An agent opens a note only when it matters for the work. A note never overrides the rules, the decisions or the code. An **unverified** note is listed apart, as a hint to check.
+
+### What dreaming does
+
+`agent-workflow dream` runs apart from your sessions, after they've finished. It:
+
+1. **Collects** the project's sessions that have new lines and have been idle for 30 minutes. It covers the main folder and every worktree, including ones since removed, and reads Claude's auto memory too. It reads them and never changes them.
+2. **Digests** them: the user's and the agent's text, plus each tool's name and file. It leaves out tool output, thinking and subagents, and caps the size.
+3. **Analyzes, verifies and reconciles** them in one `claude -p` call. The model reads the current memory, then checks each claim against the code and the git history. It returns JSON: notes to create, update or archive, conflicts it can't settle, claims it rejected, and proposals for the principles or the decisions log. It only proposes those; it never edits them.
+4. **Applies** the result. The script, not the model, writes the notes. It refuses a note that has a secret, an email address, a word from the scrub list, no source, or a bad name. A `confirmed` note whose cited `path:line` or commit doesn't exist is kept as `unverified`. Replaced notes move to `archive/`, and nothing is deleted. The new memory is built beside the old and swapped in only once every check passes.
+5. **Reports** what it read, what changed and why, and what needs you. It never commits.
+
+With no new sessions it stops before any model call.
+
+### Running it
+
+```sh
+agent-workflow dream --dry-run    # list the sessions it would read
+agent-workflow dream              # dream once, in this project
+git diff docs/memory              # review; then commit, or undo:
+git clean -fd docs/memory; git restore docs/memory
+```
+
+The next run won't start until you've committed or undone the last one. Where `docs/` is a repository of its own, run the git commands inside `docs/`. Where `docs/` is git-ignored and isn't a repository, there's no diff to review; the report names the backup that holds the memory from before the run.
+
+Each run's report, the ledger of sessions already read and the last 10 backups are in `~/.local/state/agent-workflow/dream/`. An undone run's sessions stay marked as read. To read everything still on disk again, delete the project's `ledger.tsv` there.
+
+### The daily run
+
+```sh
+agent-workflow dream --enable     # this project joins the daily run
+agent-workflow dream --disable
+```
+
+On macOS, `--enable` installs a launchd job, once, that runs `dream --all` at 13:00. If the Mac is asleep then, it runs when the Mac wakes. A run that's blocked or fails posts a notification. On Linux it prints a crontab line to add. Overlapping runs can't happen: each project has a lock.
+
+Settings, all optional: `DREAM_MODEL` (default `sonnet`), `DREAM_BUDGET_USD` (2), `DREAM_IDLE_MINUTES` (30), `DREAM_HOUR` (13).
+
+### Supported agents
+
+| Agent | Sessions | Tested |
+|---|---|---|
+| Claude Code | `~/.claude/projects/*/*.jsonl`, and the auto memory | fixtures pinned to 2.1.332's format; a live run |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl[.zst]` (`.zst` needs `zstd`) | fixtures shaped like a real rollout; a live run |
+| Cursor and others | not supported: no transcript file found | |
+
+Both formats belong to their tools and may change with any release. The model call itself needs Claude Code, whichever agent wrote the sessions. It runs with `--safe-mode --restricted` and only Read, Grep and Glob, inside the project: no shell, no network, no MCP servers, no plugins.
+
+### Limits
+
+- Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a project not dreamed for that long loses them.
+- Verification is a model reading the code, and it can be wrong. Your review of the diff is the backstop.
+- A forked or resumed session that copies its history into a new file is read twice; the second read should only confirm the same notes.
+- A session longer than 24 KB of text is read as its first 6 KB and last 18 KB; the middle is skipped for good.
+- Sessions are matched to a project by folder, so a repository at your home folder would take in every session under it.
+- A session that fails every run, for example one that always hits the budget, is retried daily at that cost until you look at the reports.
+
 ## Updating
 
 Run `agent-workflow` with no arguments. It pulls the clone and installs any new plugin.
@@ -216,7 +284,8 @@ core/                    for any project
   project/               a project's root AGENTS.md and CLAUDE.md
   principles.md          how work is planned, proven, reviewed and committed
   CONTRIBUTING.md        commits, branches and pull requests (template)
-  templates/             a branch's spec, a decisions log and an edge list
+  templates/             a branch's spec, a decisions log, an edge list and the memory index
+  dream/                 agent-workflow dream: the script, its prompt and schema, one source per agent
   hooks/                 git hooks that check each commit and its message
   github/                CI checks, a Claude review of each pull request, a PR template, CODEOWNERS
   checks/                the script CI runs
@@ -251,3 +320,4 @@ Tests:
 
 - `scripts/test-hooks.sh` tests these hooks and those in `core/hooks/`.
 - `scripts/test-install.sh` tests `install.sh`.
+- `scripts/test-dream.sh` tests `core/dream/` with a fake `claude`.

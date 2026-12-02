@@ -5,6 +5,7 @@
 #   install.sh project            the same, then the templates into the current folder
 #   install.sh project --apple    also the Apple coding guide and code smells, the Swift lint configs, hook and CI,
 #                                  swift-lsp, the Swift skills, three Instruments skills and the Xcode plugin
+#   install.sh dream [...]        keeps the project's memory up to date from finished sessions; --help for more
 #
 # After the first run it's on the PATH as agent-workflow.
 # Without a clone: curl -fsSL https://raw.githubusercontent.com/inezamanda/agent-workflow/main/install.sh | sh
@@ -20,7 +21,7 @@ fail() {
 }
 
 usage() {
-    sed -n '3,8p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
+    sed -n '3,9p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
 }
 
 # The clone this script runs from (through the agent-workflow link too), or ~/.agent-workflow when it was
@@ -308,6 +309,8 @@ project() {
     copy core/templates/decisions.md docs/templates/decisions.md
     copy core/templates/edge-list.md docs/templates/edge-list.md
     copy core/skills/README.md .agents/skills/README.md
+    # The memory's index; agent-workflow dream keeps it and the notes beside it.
+    copy core/templates/memory.md docs/memory/README.md
 
     # Every other tool reads skills from .agents/skills; Claude Code reads .claude/skills, so it gets a link.
     if [ "$(readlink .claude/skills 2>/dev/null)" != ../.agents/skills ]; then
@@ -329,7 +332,7 @@ project() {
         printf '  %s\n' "$union" >&2
     fi
 
-    reads="CONTRIBUTING.md docs/principles.md"
+    reads="CONTRIBUTING.md docs/principles.md docs/memory/README.md"
     if [ "$apple" = 1 ]; then
         copy apple/CODING.md CODING.md
         copy apple/swift-format.json .swift-format
@@ -344,7 +347,7 @@ project() {
         guard apple/hooks/pre-commit-swift scripts/hooks/pre-commit-swift
         grep -q pre-commit-swift scripts/hooks/pre-commit 2>/dev/null ||
             skip "the kept scripts/hooks/pre-commit doesn't run scripts/hooks/pre-commit-swift, so the Swift step won't run; replace it with $repo/core/hooks/pre-commit"
-        reads="CONTRIBUTING.md CODING.md docs/principles.md"
+        reads="CONTRIBUTING.md CODING.md docs/principles.md docs/memory/README.md"
         smells="$(above apple/CLAUDE.md)"
         case $? in
             0) skip "$smells already has the code smells and is loaded here, so docs/code-smells.md wasn't added" ;;
@@ -446,6 +449,12 @@ case "${1:-}" in
                 exit 2
                 ;;
         esac
+        ;;
+    # Only the dream: no update and no plugins, since the schedule runs it every day.
+    dream)
+        shift
+        find_repo
+        exec sh "$repo/core/dream/dream.sh" "$@"
         ;;
     -h | --help)
         usage

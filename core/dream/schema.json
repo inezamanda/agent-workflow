@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "required": ["notes", "conflicts", "unverified_claims", "proposals"],
+  "additionalProperties": false,
+  "properties": {
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slug", "action", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "action": { "enum": ["create", "update", "archive"] },
+          "reason": { "type": "string" },
+          "description": { "type": "string" },
+          "type": { "enum": ["architecture", "convention", "lesson", "reference", "gotcha"] },
+          "status": { "enum": ["confirmed", "unverified"] },
+          "evidence": { "type": "string" },
+          "sources": { "type": "array", "items": { "type": "string" } },
+          "body": { "type": "string" },
+          "superseded_by": { "type": "string" }
+        }
+      }
+    },
+    "conflicts": { "type": "array", "items": { "type": "string" } },
+    "unverified_claims": { "type": "array", "items": { "type": "string" } },
+    "proposals": { "type": "array", "items": { "type": "string" } }
+  }
+}
