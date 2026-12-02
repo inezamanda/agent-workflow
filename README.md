@@ -93,3 +93,7 @@ git config core.hooksPath scripts/hooks
 ```
 
 Tests: `scripts/test-hooks.sh`, `scripts/test-install.sh`, `scripts/test-dream.sh`.
+
+## License
+
+[MIT](LICENSE). The plugins in [Plugins](#plugins) have their own licenses.
