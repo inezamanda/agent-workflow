@@ -166,6 +166,12 @@ PATH="$fakes:$base" "$src/install.sh" nonsense > "$work/out" 2>&1
 check "an unknown argument exits 2" [ $? -eq 2 ]
 check "an unknown argument changes nothing" [ ! -e "$HOME/.claude" ]
 
+# dream runs only the dream: no machine setup, no plugins
+fresh dream
+PATH="$fakes:$base" "$src/install.sh" dream --help > "$work/out" 2>&1
+check "dream --help shows the dream's usage" grep -q 'dream.sh --dry-run' "$work/out"
+check "dream sets nothing up" sh -c "[ ! -e '$HOME/.claude' ] && [ ! -s '$STATE/log' ]"
+
 # project: a new git repository gets every template, a CLAUDE.md that imports them, and the hooks
 fresh five && mkdir -p "$work/p1" && cd "$work/p1" && git init -q || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
@@ -181,11 +187,12 @@ check "the .claude/skills link resolves" [ -f .claude/skills/README.md ]
 check "project's .gitattributes merges the decisions log with union" grep -qxF "docs/decisions.md merge=union" .gitattributes
 check "project adds no decisions log of its own" [ ! -e docs/decisions.md ]
 check "project with public notes leaves .gitignore alone" [ ! -e .gitignore ]
-check "project's AGENTS.md lists CONTRIBUTING.md and docs/principles.md to read" \
-    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\ndocs/principles.md')" ]
+check "project's AGENTS.md lists CONTRIBUTING.md, docs/principles.md and the memory index to read" \
+    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\ndocs/principles.md\ndocs/memory/README.md')" ]
 check "project's AGENTS.md has no marker left" sh -c "! grep -q 'files to read' AGENTS.md"
-check "project's CLAUDE.md imports AGENTS.md, then CONTRIBUTING.md and docs/principles.md" \
-    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@docs/principles.md')" ]
+check "project's CLAUDE.md imports AGENTS.md, then CONTRIBUTING.md, docs/principles.md and the memory index" \
+    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@docs/principles.md\n@docs/memory/README.md')" ]
+check "project: adds the memory index" cmp -s docs/memory/README.md "$src/core/templates/memory.md"
 check "project: adds the hooks" sh -c "[ -x scripts/hooks/commit-msg ] && [ -x scripts/hooks/pre-commit ] && [ -x scripts/hooks/scrub.sh ] && [ -x scripts/hooks/post-checkout ] && cmp -s scripts/hooks/checks.sh '$src/core/hooks/checks.sh'"
 check "project: adds CODEOWNERS" cmp -s .github/CODEOWNERS "$src/core/github/CODEOWNERS"
 check "project: adds settings.json with the hook" sh -c "cmp -s .claude/settings.json '$src/core/claude/settings.json' && [ -x .claude/hooks/protected-edit.sh ]"
@@ -216,10 +223,10 @@ check "project --apple adds scripts/hooks/pre-commit-swift" cmp -s scripts/hooks
 check "a new project --apple gets no warning that the Swift step won't run" sh -c "! grep -q \"won't run\" '$work/out'"
 check "project --apple adds .swift-format and .swiftlint.yml" \
     sh -c "cmp -s .swift-format '$src/apple/swift-format.json' && cmp -s .swiftlint.yml '$src/apple/swiftlint.yml'"
-check "project --apple's AGENTS.md lists all four to read" \
-    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\nCODING.md\ndocs/principles.md\ndocs/code-smells.md')" ]
-check "project --apple's CLAUDE.md imports AGENTS.md and all four" \
-    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@CODING.md\n@docs/principles.md\n@docs/code-smells.md')" ]
+check "project --apple's AGENTS.md lists all five to read" \
+    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\nCODING.md\ndocs/principles.md\ndocs/memory/README.md\ndocs/code-smells.md')" ]
+check "project --apple's CLAUDE.md imports AGENTS.md and all five" \
+    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@CODING.md\n@docs/principles.md\n@docs/memory/README.md\n@docs/code-smells.md')" ]
 # Axiom's Instruments skills: frontmatter written here, Axiom's MIT notice and where each came from beside it.
 for s in performance-profiling memory-debugging swiftui-performance; do
     d="$src/apple/skills/$s"
@@ -259,10 +266,10 @@ PATH="$fakes:$base" "$src/install.sh" project --apple > "$work/out" 2>&1
 check "project --apple under the code smells succeeds" [ $? -eq 0 ]
 check "project --apple under the code smells doesn't copy them" [ ! -e docs/code-smells.md ]
 check "project --apple under the code smells says where they are" grep -q "$work/apps/CLAUDE.md" "$work/out"
-check "project --apple under the code smells imports AGENTS.md and three" \
-    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@CODING.md\n@docs/principles.md')" ]
-check "project --apple under the code smells lists three to read" \
-    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\nCODING.md\ndocs/principles.md')" ]
+check "project --apple under the code smells imports AGENTS.md and four" \
+    [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@CODING.md\n@docs/principles.md\n@docs/memory/README.md')" ]
+check "project --apple under the code smells lists four to read" \
+    [ "$(reads)" = "$(printf 'CONTRIBUTING.md\nCODING.md\ndocs/principles.md\ndocs/memory/README.md')" ]
 check "project --apple installs xcode when only another project has it locally" [ "$(count "$xc")" -eq 2 ]
 
 # project --apple under a CLAUDE.md link to a clone's code smells that a rename broke, and under an unrelated one
