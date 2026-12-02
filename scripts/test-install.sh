@@ -94,7 +94,7 @@ check "CLAUDE.md links to the clone" [ "$(readlink "$HOME/.claude/CLAUDE.md")" =
 check "the old CLAUDE.md is kept as a backup" sh -c "cat '$HOME'/.claude/CLAUDE.md.backup.* | grep -qx old"
 check "an AGENTS.md of the user's own beside CLAUDE.md is kept" [ "$(cat "$HOME/.claude/AGENTS.md")" = mine ]
 check "agent-workflow links to install.sh" [ "$(readlink "$HOME/.local/bin/agent-workflow")" = "$src/install.sh" ]
-for p in caveman@caveman ponytail@ponytail superpowers@claude-plugins-official; do
+for p in caveman@caveman ponytail@ponytail superpowers@claude-plugins-official mattpocock-skills@claude-plugins-official; do
     check "installs $p" [ "$(count "plugin install $p")" -eq 1 ]
 done
 check "adds the two missing marketplaces" [ "$(count "plugin marketplace add")" -eq 2 ]
@@ -105,7 +105,7 @@ check "installs graphify and its skill" [ -d "$HOME/.claude/skills/graphify" ]
 calls="$(wc -l < "$STATE/log")"
 PATH="$fakes:$HOME/.local/bin:$base" agent-workflow > "$work/out" 2>&1
 check "second run through the link succeeds" [ $? -eq 0 ]
-check "second run installs nothing" [ "$(count "plugin install")" -eq 3 ]
+check "second run installs nothing" [ "$(count "plugin install")" -eq 4 ]
 check "second run calls only the two lists" [ "$(wc -l < "$STATE/log")" -eq $((calls + 2)) ]
 check "second run makes no new backup" [ "$(ls "$HOME/.claude" | grep -c backup)" -eq 1 ]
 check "the link doesn't make a second clone" [ ! -e "$HOME/.agent-workflow" ]

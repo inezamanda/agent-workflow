@@ -149,6 +149,7 @@ These guard against mistakes, not against someone determined to get past them: t
 ### For every project
 
 - [superpowers](https://github.com/obra/superpowers): skills for brainstorming, planning, debugging and verifying.
+- [mattpocock-skills](https://github.com/mattpocock/skills): its `grill-me` skill questions a design in rounds while planning a branch; the spec template stays the written plan.
 - [caveman](https://github.com/JuliusBrussee/caveman): terse replies in routine chat.
 - [ponytail](https://github.com/DietrichGebert/ponytail): the smallest change that solves the task.
 - [graphify](https://github.com/Graphify-Labs/graphify): a code graph to query before searching files. Needs [uv](https://docs.astral.sh/uv/); without it, the script skips graphify and says so.
