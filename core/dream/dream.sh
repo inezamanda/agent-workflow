@@ -292,6 +292,14 @@ bad_citations() {
 
 frontmatter() { awk -v k="$2" 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } index($0, k ": ") == 1 { print substr($0, length(k) + 3); exit }' "$1"; }
 
+# mine <slug>: whether the note is just as the dream last wrote it, by the checksums kept in written.tsv and, for a
+# note written earlier in this batch, $run/written. A note written before this was kept, by an earlier version or by
+# hand, isn't.
+mine() {
+    want="$(cat "$state/written.tsv" "$run/written" 2>/dev/null | awk -F '\t' -v s="$1" '$1 == s { w = $2 } END { print w }')"
+    [ -n "$want" ] && [ "$(cksum < "$staging/$1.md" | cut -d ' ' -f 1)" = "$want" ]
+}
+
 write_note() { # <i> <slug> <file> <status> <evidence> <sources>
     {
         printf -- '---\nname: %s\ndescription: %s\ntype: %s\nstatus: %s\nupdated: %s\nevidence: %s\nsources: %s\n---\n\n' \
@@ -320,8 +328,10 @@ write_index() {
             for f in "$staging"/*.md; do
                 [ -f "$f" ] && [ "$(basename "$f")" != README.md ] || continue
                 [ "$(frontmatter "$f" status)" = "$heading" ] || continue
-                printf -- '- [%s](%s) (%s): %s\n' "$(frontmatter "$f" name)" "$(basename "$f")" \
-                    "$(frontmatter "$f" type)" "$(frontmatter "$f" description)"
+                # Whose the note is shows in the index: one edited by hand, or kept from before the checksums, is marked.
+                by="" && mine "$(basename "$f" .md)" || by=" (maintained by hand)"
+                printf -- '- [%s](%s) (%s): %s%s\n' "$(frontmatter "$f" name)" "$(basename "$f")" \
+                    "$(frontmatter "$f" type)" "$(frontmatter "$f" description)" "$by"
                 n=$((n + 1))
             done
             [ "$n" -gt 0 ] || echo "None."
@@ -374,7 +384,7 @@ dream() {
 
     # Batches until nothing is left or max_batches have run; the rest waits for the next run. All of one run's
     # batches are reviewed as one diff.
-    batch=1
+    runid="$(date +%Y%m%d-%H%M%S)-$$" batch=1
     while :; do
         run_batch || return 1
         collect > "$pending"
@@ -385,19 +395,24 @@ dream() {
     left
     rm -f "$pending"
     for d in backups runs; do
-        ls -1 "$state/$d" | sort -r | tail -n "+$((keep_backups + 1))" | while read -r b; do rm -rf "${state:?}/$d/$b"; done
+        # By run, not by batch: a run's batches share its date, time and pid, so a long run keeps every report.
+        ls -1 "$state/$d" | sort -r | awk -F - -v keep="$keep_backups" '{ k = $1 "-" $2 "-" $3; if (!(k in seen)) seen[k] = ++n; if (seen[k] > keep) print }' |
+            while read -r b; do rm -rf "${state:?}/$d/$b"; done
     done
 }
 
 # The run's notes, committed in docs/'s own repository, so a run never waits on a review: skim git log and revert a
 # bad commit. The gate made sure docs/memory held nothing else when the run started, and the second hash that
 # nobody changed it meanwhile, so the commit is the dream's own. Memory in the project's own repository is left for
-# review, since a commit there would land on whatever branch is checked out. The repository's hooks still run.
+# review, since a commit there would land on whatever branch is checked out. The repository's hooks still run. The
+# author is "agent-workflow dream", so git log tells its commits from the maintainer's; the committer stays the
+# repository's own user.
 autocommit() {
     [ "${DREAM_AUTO_COMMIT:-1}" = 1 ] && [ -n "$docs_repo" ] || return 0
     [ -n "$(git -C "$gitdir" status --porcelain --untracked-files=all -- "$rel" 2>/dev/null)" ] || return 0
     if git -C "$gitdir" add -A -- "$rel" &&
-        git -C "$gitdir" commit -q -m "docs: update the memory from finished sessions" \
+        git -C "$gitdir" commit -q --author="agent-workflow dream <$(git -C "$gitdir" config user.email)>" \
+            -m "docs: update the memory from finished sessions" \
             -m "Written by agent-workflow dream; each batch's report is in $state/runs." -- "$rel" > "$state/commit.log" 2>&1; then
         say "committed the notes in $gitdir as $(git -C "$gitdir" rev-parse --short HEAD); undo with: git -C $gitdir revert HEAD"
     else
@@ -443,7 +458,7 @@ plan() {
 
 # One batch: the model call on the sessions that fit, then the checks, the swap and the ledger.
 run_batch() {
-    ts="$(date +%Y%m%d-%H%M%S)-$$-$batch" run="$state/runs/$ts"
+    ts="$runid-$batch" run="$state/runs/$ts"
     before="$(hash_dir "$mem")"
     mkdir -p "$run" || return 1
     input="$state/input.$$"
@@ -489,6 +504,10 @@ run_batch() {
         return 1
     }
     mark_read "$run/sessions.tsv"
+    # The checksums of the notes this batch wrote, the newest for each slug, kept with the ledger.
+    cat "$state/written.tsv" "$run/written" 2>/dev/null |
+        awk -F '\t' -v OFS='\t' '{ w[$1] = $2 } END { for (s in w) print s, w[s] }' | LC_ALL=C sort > "$state/written.new" &&
+        mv "$state/written.new" "$state/written.tsv"
     report
     # The answer can quote refused secrets, and the scrub list is private: only the report stays.
     rm -f "$run/check" "$run/scrub" "$run/scrub.names" "$out" "$run/response.json"
@@ -505,7 +524,8 @@ apply() {
     fi
     scrub="$run/scrub" && scrub_words "$scrub"
     (cd "$staging" && ls -1 ./*.md archive/*.md 2>/dev/null) | sed 's|^\./||; s|^archive/||; s|\.md$||' | grep -vx README | sort -u > "$run/before"
-    : > "$run/created" && : > "$run/updated" && : > "$run/archived" && : > "$run/refused" && : > "$run/downgraded"
+    : > "$run/created" && : > "$run/updated" && : > "$run/archived" && : > "$run/refused" && : > "$run/downgraded" &&
+        : > "$run/proposed" && : > "$run/written"
     n="$(jq '.notes | length' "$out")" i=0
     while [ "$i" -lt "$n" ]; do
         slug="$(field "$i" .slug)" action="$(field "$i" .action)" why="$(field "$i" .reason)"
@@ -522,6 +542,14 @@ apply() {
             i=$((i + 1)) && continue
         fi
         file="$staging/$slug.md"
+        # A note someone edited is theirs: the change is proposed in the report, and the note left as it is.
+        if [ -f "$file" ] && ! mine "$slug"; then
+            printf '%s: %s, %s\n' "$slug" "$action" "$why" >> "$run/proposed"
+            if [ "$action" != archive ]; then
+                { printf '\n### %s\n\n%s\n\n' "$slug" "$(field "$i" .description)" && field "$i" .body; } >> "$run/proposed.md"
+            fi
+            i=$((i + 1)) && continue
+        fi
         if [ "$action" = archive ]; then
             if [ -f "$file" ]; then
                 archive_note "$slug" "$(field "$i" .superseded_by)" "$why" || return 1
@@ -553,6 +581,7 @@ apply() {
             sources="$new" list="$run/created"
         fi
         write_note "$i" "$slug" "$file" "$status" "$evidence" "$sources" || return 1
+        printf '%s\t%s\n' "$slug" "$(cksum < "$file" | cut -d ' ' -f 1)" >> "$run/written"
         printf '%s: %s\n' "$slug" "$why" >> "$list"
         i=$((i + 1))
     done
@@ -601,6 +630,8 @@ report() {
         list_section "Archived" "$run/archived"
         list_section "Kept as unverified: evidence not found" "$run/downgraded"
         list_section "Refused" "$run/refused"
+        list_section "Proposed changes to notes someone edited, left as they are" "$run/proposed"
+        [ -s "$run/proposed.md" ] && cat "$run/proposed.md"
         jq -r '.unverified_claims[]' "$out" > "$run/claims" && list_section "Claims not kept, or not verified" "$run/claims"
         jq -r '.conflicts[]' "$out" > "$run/conflicts" && list_section "Conflicts for the maintainer" "$run/conflicts"
         jq -r '.proposals[]' "$out" > "$run/proposals" && list_section "Proposals for the principles or decisions" "$run/proposals"
