@@ -4,9 +4,11 @@
 #
 #   claude.sh list <path>...       one line per session whose cwd is one of the paths or inside one:
 #                                  source, id, file, mark (lines so far), mtime (epoch seconds)
-#                                  plus one line for Claude's auto memory of the first path, when it has any:
-#                                  its mark is a checksum, so it's read again only when it changes
-#   claude.sh digest <file> <from> <to>  the text of lines from+1 to to, or the auto memory when <file> is its folder
+#                                  plus one line per file of Claude's auto memory of the first path: its mark is a
+#                                  checksum, so a file is read again only when it changes
+#   claude.sh start <file> <from>  the time of the first line after from, as Claude wrote it (UTC, ISO 8601)
+#   claude.sh digest <file> <from> <to>  lines from+1 to to, one JSON record [line number, text] per line that has
+#                                  text, or one record [0, text] for an auto memory file
 #
 # Only reads; never writes into ~/.claude.
 
@@ -36,37 +38,45 @@ list() {
         printf 'claude\t%s\t%s\t%s\t%s\n' "$(basename "$f" .jsonl)" "$f" "$(wc -l < "$f" | tr -d ' ')" "$(mtime "$f")"
     done
     # Auto memory is keyed by the repository's main folder, with every character but letters and digits as -.
+    # One line a file, so a change to one doesn't read them all again.
     mem="$base/$(printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g')/memory"
-    if [ -n "$(ls "$mem"/*.md 2>/dev/null)" ]; then
-        sum="$(cat "$mem"/*.md | cksum | cut -d ' ' -f 1)"
-        printf 'claude-memory\tauto-memory\t%s\t%s\t%s\n' "$mem" "$sum" "$(mtime "$mem")"
-    fi
+    for m in "$mem"/*.md; do
+        [ -f "$m" ] || continue
+        printf 'claude-memory\t%s\t%s\t%s\t%s\n' "$(basename "$m")" "$m" "$(cksum < "$m" | cut -d ' ' -f 1)" "$(mtime "$m")"
+    done
 }
+
+# Each line carries its own time; the first one found after the mark dates what's left to read.
+start() { tail -n "+$(($2 + 1))" "$1" | grep -m 1 -o '"timestamp":"[^"]*"' | cut -d '"' -f 4; }
 
 # Each message is cut to 1500 characters. Tool calls show only their name and the file or the start of the
 # command, which is often what a claim like "migrated X" can be checked against; tool output and thinking are left
-# out, since they're long and add little a check of the code doesn't.
+# out, since they're long and add little a check of the code doesn't. Each record carries its line number, so
+# dream.sh can stop between two lines and read the rest in its next batch, and nothing is cut.
 digest() {
-    if [ -d "$1" ]; then
-        for m in "$1"/*.md; do printf '=== auto memory: %s\n' "$(basename "$m")" && cat "$m"; done
+    if [ "$(basename "$(dirname "$1")")" = memory ] && [ "${1##*.}" = md ]; then
+        jq -cRs --arg name "$(basename "$1")" '[0, "=== auto memory: \($name)\n\(.)"]' "$1"
         return
     fi
-    tail -n "+$(($2 + 1))" "$1" | head -n "$(($3 - $2))" | jq -rR '
+    tail -n "+$(($2 + 1))" "$1" | head -n "$(($3 - $2))" | awk -v from="$2" '{ printf "%d\t%s\n", NR + from, $0 }' | jq -cR '
         def cut: if length > 1500 then .[:1500] + " [...]" else . end;
-        (try fromjson catch null) as $e
+        index("\t") as $t | (.[:$t] | tonumber) as $n
+        | (.[$t + 1:] | try fromjson catch null) as $e
         | select($e != null and ($e.type == "user" or $e.type == "assistant") and ($e.isMeta | not) and ($e.isSidechain | not))
         | $e.message.content as $c
-        | if ($c | type) == "string" then "\($e.type | ascii_upcase): \($c | cut)"
+        | [if ($c | type) == "string" then "\($e.type | ascii_upcase): \($c | cut)"
           else $c[] |
             if .type == "text" then "\($e.type | ascii_upcase): \(.text | cut)"
             elif .type == "tool_use" then
                 "TOOL \(.name): \((.input.file_path // .input.path // .input.command // .input.pattern // "") | tostring | .[:160])"
             else empty end
-          end'
+          end]
+        | select(length > 0) | [$n, join("\n")]'
 }
 
 case "$1" in
     list) shift && list "$@" ;;
+    start) start "$2" "${3:-0}" ;;
     digest) digest "$2" "${3:-0}" "${4:-999999999}" ;;
-    *) echo "usage: claude.sh list <path>... | digest <file> <from> <to>" >&2 && exit 2 ;;
+    *) echo "usage: claude.sh list <path>... | start <file> <from> | digest <file> <from> <to>" >&2 && exit 2 ;;
 esac

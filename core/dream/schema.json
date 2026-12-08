@@ -17,6 +17,20 @@
           "type": { "enum": ["architecture", "convention", "lesson", "reference", "gotcha"] },
           "status": { "enum": ["confirmed", "unverified"] },
           "evidence": { "type": "string" },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["quote"],
+              "additionalProperties": false,
+              "properties": {
+                "path": { "type": "string" },
+                "line": { "type": "integer", "minimum": 1 },
+                "commit": { "type": "string" },
+                "quote": { "type": "string" }
+              }
+            }
+          },
           "sources": { "type": "array", "items": { "type": "string" } },
           "body": { "type": "string" },
           "superseded_by": { "type": "string" }

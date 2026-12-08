@@ -5,7 +5,9 @@
 #
 #   codex.sh list <path>...        one line per session whose cwd is one of the paths or inside one:
 #                                  source, id, file, mark (lines so far), mtime (epoch seconds)
-#   codex.sh digest <file> <from> <to>  the text of lines from+1 to to
+#   codex.sh start <file> <from>   the time of the first line after from, as Codex wrote it (UTC, ISO 8601)
+#   codex.sh digest <file> <from> <to>  lines from+1 to to, one JSON record [line number, text] per line that has
+#                                  text
 #
 # Only reads; never writes into ~/.codex.
 
@@ -43,19 +45,24 @@ list() {
     [ "$zstd_missing" = 0 ] || echo "codex.sh: zstd isn't installed, so compressed Codex sessions were skipped" >&2
 }
 
+start() { text "$1" | tail -n "+$(($2 + 1))" | grep -m 1 -o '"timestamp":"[^"]*"' | cut -d '"' -f 4; }
+
 # User and assistant messages only: the developer messages are Codex's own instructions.
 digest() {
-    text "$1" | tail -n "+$(($2 + 1))" | head -n "$(($3 - $2))" | jq -rR '
+    text "$1" | tail -n "+$(($2 + 1))" | head -n "$(($3 - $2))" | awk -v from="$2" '{ printf "%d\t%s\n", NR + from, $0 }' | jq -cR '
         def cut: if length > 1500 then .[:1500] + " [...]" else . end;
-        (try fromjson catch null) as $e
+        index("\t") as $t | (.[:$t] | tonumber) as $n
+        | (.[$t + 1:] | try fromjson catch null) as $e
         | select($e != null and $e.type == "response_item" and $e.payload.type == "message"
                  and ($e.payload.role == "user" or $e.payload.role == "assistant"))
-        | $e.payload.content[]? | select(.type == "input_text" or .type == "output_text")
-        | "\($e.payload.role | ascii_upcase): \(.text | cut)"'
+        | [$e.payload.content[]? | select(.type == "input_text" or .type == "output_text")
+           | "\($e.payload.role | ascii_upcase): \(.text | cut)"]
+        | select(length > 0) | [$n, join("\n")]'
 }
 
 case "$1" in
     list) shift && list "$@" ;;
+    start) start "$2" "${3:-0}" ;;
     digest) digest "$2" "${3:-0}" "${4:-999999999}" ;;
-    *) echo "usage: codex.sh list <path>... | digest <file> <from> <to>" >&2 && exit 2 ;;
+    *) echo "usage: codex.sh list <path>... | start <file> <from> | digest <file> <from> <to>" >&2 && exit 2 ;;
 esac
