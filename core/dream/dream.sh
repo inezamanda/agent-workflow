@@ -384,7 +384,10 @@ dream() {
 
     # Batches until nothing is left or max_batches have run; the rest waits for the next run. All of one run's
     # batches are reviewed as one diff.
-    runid="$(date +%Y%m%d-%H%M%S)-$$" batch=1
+    # Folder names sort in run order: a counter kept under the lock, not the pid, which wraps (at 32768 on Linux)
+    # and changes length, and so misorders two runs in the same second.
+    seqno="$(($(cat "$state/seq" 2>/dev/null || echo 0) + 1))" && echo "$seqno" > "$state/seq"
+    runid="$(date +%Y%m%d-%H%M%S)-$(printf %06d "$seqno")" batch=1
     while :; do
         run_batch || return 1
         collect > "$pending"
@@ -395,7 +398,7 @@ dream() {
     left
     rm -f "$pending"
     for d in backups runs; do
-        # By run, not by batch: a run's batches share its date, time and pid, so a long run keeps every report.
+        # By run, not by batch: a run's batches share its date, time and number, so a long run keeps every report.
         ls -1 "$state/$d" | sort -r | awk -F - -v keep="$keep_backups" '{ k = $1 "-" $2 "-" $3; if (!(k in seen)) seen[k] = ++n; if (seen[k] > keep) print }' |
             while read -r b; do rm -rf "${state:?}/$d/$b"; done
     done
@@ -458,7 +461,7 @@ plan() {
 
 # One batch: the model call on the sessions that fit, then the checks, the swap and the ledger.
 run_batch() {
-    ts="$runid-$batch" run="$state/runs/$ts"
+    ts="$runid-$(printf %03d "$batch")" run="$state/runs/$ts"
     before="$(hash_dir "$mem")"
     mkdir -p "$run" || return 1
     input="$state/input.$$"
