@@ -357,6 +357,7 @@ commit_all "$work/l"
 
 # 4 Personal data: NIKs, the commit authors' names, and docs/'s own scrub list.
 project n && git -C "$work/n/docs" init -q && echo Kalimaya > "$(git -C "$work/n/docs" rev-parse --git-path info/scrub-words | sed "s|^|$work/n/docs/|")"
+git -C "$work/n/docs" config user.name t && git -C "$work/n/docs" config user.email t@t
 echo y >> "$work/n/app.sh" && git -C "$work/n" -c user.name="Budi Santoso" -c user.email=b@b commit -qam "tune the app"
 claude_session n1 "$work/n" "personal data"
 note() { printf '{"slug":"%s","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:n1"],"body":"%s"}' "$1" "$2"; }
@@ -366,6 +367,9 @@ check "4 a 16-digit number (a NIK) is refused" test ! -e "$work/n/docs/memory/ni
 check "4 a commit author's first name is refused" test ! -e "$work/n/docs/memory/author.md"
 check "4 a word of docs/'s own scrub list is refused" test ! -e "$work/n/docs/memory/scrubbed.md"
 check "4 a longer number isn't a NIK, and a name inside a word isn't a name" test -f "$work/n/docs/memory/ok.md"
+check "auto-commit: in docs/'s own repository, the run's notes are committed" sh -c "test -z \"\$(git -C '$work/n/docs' status --porcelain -- memory)\" && git -C '$work/n/docs' log -1 --format=%s | grep -qx 'docs: update the memory from finished sessions' && grep -q 'committed the notes' '$work/out'"
+check "auto-commit: a session's personal data refused is in no commit" sh -c "! git -C '$work/n/docs' log -p | grep -q 3174012345678901"
+check "auto-commit: memory inside the project's repository is left for review" sh -c "git -C '$work/a' log --format=%s | grep -vq 'update the memory'"
 check "4 the report says when no scrub list exists" sh -c "grep -rq 'No scrub-words list' '$(state_of "$work/a")/runs' && ! grep -rq 'No scrub-words list' '$(state_of "$work/n")/runs'"
 
 # 7 The index install.sh adds, untouched and not committed, doesn't hold up the first dream.

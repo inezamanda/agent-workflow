@@ -8,7 +8,9 @@
 #   dream.sh --all              every enabled project not dreamed in DREAM_EVERY_DAYS; what the schedule runs
 #
 # One model call per batch returns JSON; this script alone writes the notes, in a staging folder that replaces the
-# memory only after every check passes. It never commits: review with git diff. docs/dreaming.md has the design.
+# memory only after every check passes. When docs/ is a repository of its own, it commits the run's notes there, one
+# commit a run (DREAM_AUTO_COMMIT=0 leaves them for review); otherwise it never commits: review with git diff.
+# docs/dreaming.md has the design.
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
 state_base="${DREAM_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-workflow/dream}"
@@ -16,7 +18,7 @@ registry="${DREAM_REGISTRY:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-workflow/dre
 model="${DREAM_MODEL:-sonnet}"
 idle_minutes="${DREAM_IDLE_MINUTES:-30}"
 budget="${DREAM_BUDGET_USD:-2}"
-run_cap="${DREAM_RUN_CAP:-200000}" max_batches="${DREAM_MAX_BATCHES:-1}" keep_backups=10
+run_cap="${DREAM_RUN_CAP:-200000}" max_batches="${DREAM_MAX_BATCHES:-2}" keep_backups=10
 every_days="${DREAM_EVERY_DAYS:-2}"
 tab="$(printf '\t')"
 
@@ -379,11 +381,31 @@ dream() {
         [ -s "$pending" ] && [ "$batch" -lt "$max_batches" ] || break
         batch=$((batch + 1))
     done
+    autocommit
     left
     rm -f "$pending"
     for d in backups runs; do
         ls -1 "$state/$d" | sort -r | tail -n "+$((keep_backups + 1))" | while read -r b; do rm -rf "${state:?}/$d/$b"; done
     done
+}
+
+# The run's notes, committed in docs/'s own repository, so a run never waits on a review: skim git log and revert a
+# bad commit. The gate made sure docs/memory held nothing else when the run started, and the second hash that
+# nobody changed it meanwhile, so the commit is the dream's own. Memory in the project's own repository is left for
+# review, since a commit there would land on whatever branch is checked out. The repository's hooks still run.
+autocommit() {
+    [ "${DREAM_AUTO_COMMIT:-1}" = 1 ] && [ -n "$docs_repo" ] || return 0
+    [ -n "$(git -C "$gitdir" status --porcelain --untracked-files=all -- "$rel" 2>/dev/null)" ] || return 0
+    if git -C "$gitdir" add -A -- "$rel" &&
+        git -C "$gitdir" commit -q -m "docs: update the memory from finished sessions" \
+            -m "Written by agent-workflow dream; each batch's report is in $state/runs." -- "$rel" > "$state/commit.log" 2>&1; then
+        say "committed the notes in $gitdir as $(git -C "$gitdir" rev-parse --short HEAD); undo with: git -C $gitdir revert HEAD"
+    else
+        warn "couldn't commit the notes; review and commit them yourself: git -C $gitdir diff --cached -- $rel. Git said:"
+        sed 's/^/  /' "$state/commit.log" >&2
+        notify "$(basename "$root"): the dream couldn't commit its notes; review them"
+    fi
+    rm -f "$state/commit.log"
 }
 
 # What's still pending after a run. Claude Code deletes a transcript some weeks after it last changed (30 days

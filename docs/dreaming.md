@@ -79,7 +79,7 @@ One deterministic shell script around **one** model call. Specialized agents wou
 | Role | How | Code |
 |---|---|---|
 | Collector | each adapter lists the sessions whose `cwd` is the project's main folder, one of its worktrees, or a worktree seen on an earlier run (a removed worktree's sessions still map), matched on whole path parts; only those idle 30 min with lines not yet read | `core/dream/sources/<agent>.sh list` |
-| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. One batch a run by default, to keep the cost down (`DREAM_MAX_BATCHES`) | `core/dream/sources/<agent>.sh digest` |
+| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. Up to 2 batches a run (`DREAM_MAX_BATCHES`): with a run every 2 days, room for 200 KB a day, about three times the first real project's rate | `core/dream/sources/<agent>.sh digest` |
 | Analyzer, verifier, organizer | `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --json-schema … --max-budget-usd 2`: no plugins, hooks, MCP servers or CLAUDE.md, no shell, no network, no file tools outside the project, and it never becomes a transcript itself. The script passes the last 40 commits in the prompt, since the model has no shell, and the prompt asks for no command it can't run | `core/dream/prompt.md`, `schema.json` |
 | Applier | validates the JSON, checks each `confirmed` note's citations (a quote within 3 lines of the line named in a file of the repository, or in a commit's message or diff; otherwise the note is kept as `unverified`, with the reason), writes the new memory in a staging folder beside it, and swaps it in | `core/dream/dream.sh` |
 | Auditor | the run report, plus the git diff of `docs/memory/` | `dream.sh` |
@@ -106,7 +106,7 @@ An undone run's sessions stay marked as read. To read everything still on disk a
 | Transcripts immutable | only read. Digests go to the model on stdin through a file in the run folder that's deleted at the end; the state folder is `chmod 700` |
 | No silent deletion | archive, never delete; a note missing from the output is kept; the script checks every old note is still in `docs/memory/` or `archive/` before the swap |
 | Traceable | each created or updated note needs `sources`; `confirmed` needs citations whose quotes the script finds where they say |
-| Auditable, revertible | never commits; the table above; a backup of the previous memory per run, the last 10 kept |
+| Auditable, revertible | one commit a run when `docs/` is its own repository (`DREAM_AUTO_COMMIT=0` turns it off), a revert away; otherwise never commits; the table above; a backup of the previous memory per run, the last 10 kept |
 | Idempotent | the ledger records each session's line count (Claude's auto memory: a checksum); only new lines are read; a file that shrank is read again from the start |
 | Failure leaves memory intact | the new memory is built in `docs/.memory.new`, on the same disk, then two renames; a leftover `.memory.old` is put back at the next start. The ledger is written only after the swap. Memory is hashed after the gate and again just before the swap, and a change made meanwhile stops the run |
 | No overlapping runs | a lock folder (`mkdir` is atomic) holding its pid; a stale lock is renamed away, and put back if what was renamed is no longer the dead run's lock; only the lock's holder cleans up staging and digests |
@@ -218,7 +218,7 @@ README (a Memory and dreaming section, the layout), `core/project/AGENTS.md`, `d
 - Transcript formats are internal to each tool. An update can break an adapter; the adapter tests catch it only when the fixtures are refreshed from a real file.
 - Claude Code deletes transcripts after 30 days by default, so a project not dreamed in that time loses them.
 - The dream needs the `claude` command for its model call, even for Codex sessions.
-- Verification is the model reading the code; it can still be wrong. The `git diff` review is the backstop.
+- Verification is the model reading the code; it can still be wrong. Reviewing the diff, or the run's commit, is the backstop.
 
 ### Branch review (2 Dec 2026), fixed
 
@@ -240,7 +240,9 @@ Run 1 of 7 on a real iOS project found these; all fixed before run 2, each with 
 8. `project --apple` added `/.claude/settings.local.json` even when `/.claude/` was ignored. Git itself now decides, from the `.gitignore` files only.
 9. A long session's middle, and the auto memory's, were cut for good. Batches now resume at the last line read, and each auto memory file is its own source, read whole.
 
-Not done: a batch that fails every run still stalls the ones after it, and a reviewer subagent's findings still aren't read (subagent lines are dropped; recording findings in the spec is a workflow change, not a dream one).
+Afterwards, from the maintainer's answers: the schedule dreams every 2 days, up to 2 batches a run; and in a `docs/` repository the run commits its own notes, since a review that waits stops the schedule (chosen 8 Dec). `claude -p` draws on Pro's separate automation credit, not the plan's limits.
+
+Not done: a hand-edited note isn't protected from an `update`; a batch that fails every run still stalls the ones after it, and a reviewer subagent's findings still aren't read (subagent lines are dropped; recording findings in the spec is a workflow change, not a dream one).
 
 ## Ledger
 
