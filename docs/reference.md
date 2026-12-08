@@ -65,7 +65,7 @@ These guard against mistakes, not against someone determined to get past them: t
 ### Running it
 
 ```sh
-agent-workflow dream --dry-run    # list the sessions it would read
+agent-workflow dream --dry-run    # list the batches it would read
 agent-workflow dream              # dream once, in this project
 git diff docs/memory              # review; then commit, or undo:
 git clean -fd docs/memory; git restore docs/memory
@@ -84,7 +84,7 @@ agent-workflow dream --disable
 
 On macOS, `--enable` installs a launchd job, once, that runs `dream --all` at 13:00. If the Mac is asleep then, it runs when the Mac wakes. A run that's blocked or fails posts a notification. On Linux it prints a crontab line to add. Overlapping runs can't happen: each project has a lock.
 
-Settings, all optional: `DREAM_MODEL` (default `sonnet`), `DREAM_BUDGET_USD` (2), `DREAM_IDLE_MINUTES` (30), `DREAM_HOUR` (13).
+Settings, all optional: `DREAM_MODEL` (default `sonnet`), `DREAM_BUDGET_USD` (2, for each batch), `DREAM_RUN_CAP` (200000 bytes of digest a batch), `DREAM_MAX_BATCHES` (3 a run), `DREAM_IDLE_MINUTES` (30), `DREAM_HOUR` (13).
 
 ### Supported agents
 
@@ -98,10 +98,9 @@ Both formats belong to their tools and may change with any release. The model ca
 
 ### Limits
 
-- Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a project not dreamed for that long loses them.
+- Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so a project not dreamed for that long loses them. A run warns when a session left waiting last changed 20 days ago or more.
 - Verification is a model reading the code, and it can be wrong. Your review of the diff is the backstop.
 - A forked or resumed session that copies its history into a new file is read twice; the second read should only confirm the same notes.
-- A session longer than 24 KB of text is read as its first 6 KB and last 18 KB; the middle is skipped for good.
 - Sessions are matched to a project by folder, so a repository at your home folder would take in every session under it.
 - A session that fails every run, for example one that always hits the budget, is retried daily at that cost until you look at the reports.
 
