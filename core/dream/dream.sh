@@ -2,12 +2,12 @@
 # agent-workflow dream: keeps a project's memory (docs/memory/) accurate from its finished agent sessions.
 #
 #   dream.sh [dir]              this project: read the sessions not read yet, and update the memory once
-#   dream.sh --dry-run [dir]    list the sessions it would read, and stop
+#   dream.sh --dry-run [dir]    list the sessions it would read, batch by batch, and stop
 #   dream.sh --enable [dir]     add the project to the daily run, and install the schedule once
 #   dream.sh --disable [dir]    take it off again
-#   dream.sh --all              every enabled project; what the schedule runs
+#   dream.sh --all              every enabled project not dreamed in DREAM_EVERY_DAYS; what the schedule runs
 #
-# One model call per run returns JSON; this script alone writes the notes, in a staging folder that replaces the
+# One model call per batch returns JSON; this script alone writes the notes, in a staging folder that replaces the
 # memory only after every check passes. It never commits: review with git diff. docs/dreaming.md has the design.
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -16,7 +16,8 @@ registry="${DREAM_REGISTRY:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-workflow/dre
 model="${DREAM_MODEL:-sonnet}"
 idle_minutes="${DREAM_IDLE_MINUTES:-30}"
 budget="${DREAM_BUDGET_USD:-2}"
-session_cap=24000 run_cap=200000 keep_backups=10
+run_cap="${DREAM_RUN_CAP:-200000}" max_batches="${DREAM_MAX_BATCHES:-1}" keep_backups=10
+every_days="${DREAM_EVERY_DAYS:-2}"
 tab="$(printf '\t')"
 
 say() { printf 'dream: %s\n' "$*"; }
@@ -51,13 +52,16 @@ find_project() {
     mkdir -p "$state/runs" "$state/backups" && chmod 700 "$state_base" "$state" && touch "$state/ledger.tsv" ||
         { warn "couldn't create $state"; return 1; }
     printf '%s\n' "$root" > "$state/project"
+    ledger="$state/ledger.tsv"
 }
 
 # Where the notes are, which decides how a change is reviewed: gitdir and rel are empty when docs/ is git-ignored
 # and no repository of its own, the way install.sh tells private notes apart.
 find_memory() {
-    docs="$root/docs" mem="$root/docs/memory"
+    docs="$root/docs" mem="$root/docs/memory" docs_repo=""
+    real_root="$(cd "$root" && pwd -P)"
     if [ -e "$docs/.git" ]; then
+        docs_repo=1
         gitdir="$docs" rel=memory
     elif git -C "$root" check-ignore -q --no-index docs/ 2>/dev/null; then
         gitdir="" rel=""
@@ -94,7 +98,8 @@ take_lock() {
 # text, so they go too.
 release_lock() {
     [ "$(cat "$state/lock/pid" 2>/dev/null)" = $$ ] || return 0
-    rm -rf "$root/docs/.memory.new" "$state/input.$$" "$state/digest.$$" "$state/digest.$$.cut" "$state/pending.$$"
+    rm -rf "$root/docs/.memory.new" "$state/input.$$" "$state/digest.$$" "$state/digest.$$.rec" "$state/pending.$$" \
+        "$state/dry.$$" "$state/dry.$$.sessions" "$state/collect.$$"
     rm -rf "$state/lock"
 }
 
@@ -109,9 +114,12 @@ recover() {
     fi
 }
 
-# Every session not read yet, oldest first: source, id, file, mark, mtime, from (the mark already read). A session
-# changed in the last idle_minutes may still be running and waits; a file shorter than its mark was rewritten
-# and is read again from the start. Claude's auto memory has a checksum as its mark and never waits.
+# Every session not read yet, oldest first: source, id, file, mark, mtime, from (the mark already read). Oldest
+# means by the time of the first line not read yet, as the session recorded it: a file's mtime changes when it's
+# copied or touched, and an old session resumed today has new lines from today. Auto memory comes first, since
+# it's the state the sessions built on. A session changed in the last idle_minutes may still be running and
+# waits; a file shorter than its mark was rewritten and is read again from the start. Claude's auto memory has a
+# checksum as its mark and never waits.
 collect() {
     git -C "$root" worktree list --porcelain | sed -n 's/^worktree //p' > "$state/worktrees.now"
     # Worktrees seen before still count, so a removed worktree's sessions still map to this project.
@@ -127,15 +135,30 @@ collect() {
             {
                 k = $1 FS $2; from = (k in read) ? read[k] : ""
                 if ($4 == from) next
-                if ($1 == "claude-memory") { print $0, "", 0; next }
+                if ($1 == "claude-memory") { print $0, ""; next }
                 if (now - $5 < idle) next
                 if (from == "" || from + 0 > $4 + 0) from = 0
-                print $0, from, $5
-            }' "$state/ledger.tsv" - 2>/dev/null | sort -t "$tab" -k 7,7n | cut -f 1-6
+                print $0, from
+            }' "$ledger" - 2>/dev/null > "$state/collect.$$"
+    while IFS="$tab" read -r source id file mark mt from; do
+        key=""
+        if [ "$source" != claude-memory ]; then
+            key="$(sh "$here/sources/$source.sh" start "$file" "$from" < /dev/null 2>/dev/null)"
+            [ -n "$key" ] || key="$(iso "$mt")"
+        fi
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$key" "$source" "$id" "$file" "$mark" "$mt" "$from"
+    done < "$state/collect.$$" | LC_ALL=C sort -s -t "$tab" -k 1,1 | cut -f 2-7
+    rm -f "$state/collect.$$"
 }
 
-# The digests of the pending sessions, between markers that carry a random token the sessions can't know, cut to
-# session_cap each and run_cap in all; what doesn't fit waits for the next run. Writes the sessions read to $1.
+# An epoch time as UTC ISO 8601, the way the sessions write theirs, so the two sort together.
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S; }
+
+# One batch: the digests of the pending sessions, oldest first, between markers that carry a random token the
+# sessions can't know, up to run_cap bytes. Nothing is cut: a session that doesn't fit is read up to the last
+# whole line that does, and the rest waits for the next batch. An auto memory file is read whole or not at all.
+# The first session of a batch always gets at least one line, so every batch moves on. Writes the sessions read
+# to $1: source, id, the mark read to, from, bytes.
 digests() {
     token="$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
     total=0
@@ -143,23 +166,32 @@ digests() {
     while IFS="$tab" read -r source id file mark _ from; do
         d="$state/digest.$$"
         case "$source" in claude-memory) adapter=claude ;; *) adapter="$source" ;; esac
-        sh "$here/sources/$adapter.sh" digest "$file" "${from:-0}" "$mark" > "$d" 2>/dev/null || { rm -f "$d"; continue; }
+        sh "$here/sources/$adapter.sh" digest "$file" "${from:-0}" "$mark" > "$d.rec" 2>/dev/null < /dev/null ||
+            { rm -f "$d.rec"; continue; }
+        # The first line says whether it stopped early and at which line; the texts that fit follow.
+        jq -rn --argjson cap "$((run_cap - total))" --argjson force "$([ "$total" -eq 0 ] && echo true || echo false)" '
+            reduce inputs as $r ({size: 0, texts: [], last: null, full: false};
+                if .full then .
+                elif (.size + ($r[1] | utf8bytelength) + 1) <= $cap or ($force and (.texts | length) == 0)
+                    then .size += ($r[1] | utf8bytelength) + 1 | .texts += [$r[1]] | .last = $r[0]
+                else .full = true end)
+            | "\(.full) \(.last // "none")", .texts[]' < "$d.rec" > "$d" 2>/dev/null || { rm -f "$d" "$d.rec"; continue; }
+        rm -f "$d.rec"
+        read -r full last < "$d"
+        # Not one line fits: the session waits for the next batch, and so do the ones after it.
+        [ "$full" = true ] && [ "$last" = none ] && { rm -f "$d"; break; }
+        to="$mark" && [ "$full" = true ] && to="$last"
+        tail -n +2 "$d" > "$d.rec" && mv "$d.rec" "$d"
         size="$(wc -c < "$d" | tr -d ' ')"
-        if [ "$size" -gt "$session_cap" ]; then
-            { head -c 6000 "$d" && printf '\n[... cut ...]\n' && tail -c 18000 "$d"; } > "$d.cut" && mv "$d.cut" "$d"
-            size="$(wc -c < "$d" | tr -d ' ')"
+        printf '%s\t%s\t%s\t%s\t%s\n' "$source" "$id" "$to" "$from" "$size" >> "$1"
+        if [ "$size" -gt 0 ]; then
+            printf '\n===== BEGIN %s %s:%s =====\n' "$token" "$source" "$id"
+            cat "$d"
+            printf '===== END %s %s:%s =====\n' "$token" "$source" "$id"
+            total=$((total + size))
         fi
-        if [ "$total" -gt 0 ] && [ $((total + size)) -gt "$run_cap" ]; then
-            rm -f "$d"
-            break
-        fi
-        printf '%s\t%s\t%s\t%s\n' "$source" "$id" "$mark" "$from" >> "$1"
-        [ "$size" -gt 0 ] || { rm -f "$d"; continue; }
-        printf '\n===== BEGIN %s %s:%s =====\n' "$token" "$source" "$id"
-        cat "$d"
-        printf '\n===== END %s %s:%s =====\n' "$token" "$source" "$id"
-        total=$((total + size))
         rm -f "$d"
+        [ "$full" = true ] && break
     done
 }
 
@@ -173,7 +205,8 @@ refusal() {
         def slug: test("^[a-z0-9][a-z0-9-]{0,63}$");
         .notes[$i] as $n
         | ([$n.description, $n.evidence, $n.superseded_by, $n.reason] + ($n.sources // [])
-           | map(select(. != null)) | any(test("[\n\r]"))) as $newline
+           + [($n.citations // [])[] | .path, .commit]
+           | map(select(type == "string")) | any(test("[\n\r]"))) as $newline
         | if ($n.slug | slug | not) then "the slug isn'"'"'t lowercase words and hyphens"
           elif $n.slug == "readme" or $n.slug == "archive" then "the slug is reserved"
           elif $newline then "a one-line field has a line break"
@@ -186,44 +219,72 @@ refusal() {
           elif ($n.status | IN("confirmed", "unverified") | not) then "its status isn'"'"'t confirmed or unverified"
           elif (($n.sources // []) | length) == 0 then "it names no source session"
           elif ($n.sources | all(test("^[a-z-]+:[A-Za-z0-9._-]+$")) | not) then "a source isn'"'"'t <source>:<id>"
-          elif $n.status == "confirmed" and (($n.evidence // "") == "") then "it'"'"'s confirmed with no evidence"
           else empty end' "$out"
 }
 
 # Secrets and personal data, which never go into memory: common key and token shapes, assignments of secrets,
-# email addresses, and the scrub list's words when it has any.
+# email addresses, a 16-digit number on its own (an Indonesian NIK, or a card number), and the words of $scrub.
 leaks() {
     grep -E -i -q -e '-----BEGIN [A-Z ]*PRIVATE KEY' -e 'AKIA[0-9A-Z]{16}' -e '(^|[^a-z])sk-[a-z0-9_-]{16,}' \
         -e 'gh[pousr]_[a-z0-9]{30,}' -e 'xox[abprs]-[a-z0-9-]{10,}' -e 'eyJ[a-z0-9_-]{10,}\.[a-z0-9_-]{10,}\.' \
         -e '(password|passwd|secret|token|api[_-]?key)["'"'"' ]*[:=]["'"'"' ]*[^ "'"'"'<$]{6,}' \
-        -e '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' "$1" && return 0
-    [ -s "$scrub" ] && grep -F -i -q -f "$scrub" "$1"
+        -e '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' -e '(^|[^0-9])[0-9]{16}([^0-9]|$)' "$1" && return 0
+    [ -s "$scrub" ] && grep -F -i -q -f "$scrub" "$1" && return 0
+    [ -s "$scrub.names" ] && grep -F -i -w -q -f "$scrub.names" "$1"
 }
 
-# Prints each path or commit cited in evidence that the repository doesn't have. Only path:line counts as a cited
-# path: evidence often mentions other paths in passing ("replaced data/notes.json"), which needn't exist. Commits
-# are 7 to 40 hex digits with a letter among them, so a word like "added" or a year isn't taken for one.
-# Whether evidence cites anything the script can check: a path:line, or a commit.
-cites() { printf '%s\n' "$1" | grep -Eo '[A-Za-z0-9_./-]+:[0-9]+|[0-9a-f]{7,40}' | grep -Eq ':[0-9]|[a-f]'; }
+# The words no note may hold: each scrub-words list, the project's and, when docs/ is a repository of its own,
+# its one too, in $1; and in $1.names, the names of the people who made the commits, whole and their first word,
+# matched as whole words only, so a first name like Mark doesn't refuse "marker". Bots are left out, and so are
+# names under 3 letters. Sets has_list when a scrub-words list has a word.
+scrub_words() {
+    has_list=0
+    for g in "$root" ${docs_repo:+"$docs"}; do
+        list="$(git -C "$g" rev-parse --path-format=absolute --git-path info/scrub-words 2>/dev/null)"
+        grep '[^[:space:]]' "$list" 2>/dev/null && has_list=1
+    done > "$1"
+    for g in "$root" ${docs_repo:+"$docs"}; do git -C "$g" log --format='%an%n%cn' 2>/dev/null; done |
+        grep -viE '\[bot\]|^github|claude|noreply|^unknown$' | LC_ALL=C sort -u |
+        awk 'length($0) >= 3 { print } { split($0, w, " "); if (length(w[1]) >= 3 && w[1] != $0) print w[1] }' > "$1.names"
+}
 
-missing_evidence() {
-    printf '%s\n' "$1" | tr ' ,;()`"' '\n\n\n\n\n\n\n' | sed 's/[.:]*$//' | while read -r w; do
-        case "$w" in
-            "" | http*://*) continue ;;
-        esac
-        case "$w" in
-            *[!0-9a-f]*) ;;
-            *[a-f]*)
-                if [ "${#w}" -ge 7 ] && [ "${#w}" -le 40 ]; then
-                    git -C "$root" cat-file -e "$w^{commit}" 2>/dev/null || printf '%s\n' "$w"
-                    continue
-                fi ;;
-        esac
-        case "$w" in
-            *:[0-9]*)
-                p="${w%%:*}"
-                [ -e "$root/$p" ] || printf '%s\n' "$p" ;;
-        esac
+# Whitespace runs as one space, so a quote matches however the line is indented or wrapped.
+squash() { tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'; }
+
+# citations <i>: note i's citations as path:line or commit, comma-separated.
+citations() { jq -r --argjson i "$1" '[.notes[$i].citations // [] | .[] | if .path then "\(.path):\(.line)" else .commit end] | join(", ")' "$out"; }
+
+# Prints, one per line, each citation of note i whose quote isn't where it says: within 3 lines of the line in a
+# file of the repository, or in the commit's message or diff. A model counts lines a little off now and then; a
+# quote it made up, or one from another file, still fails.
+bad_citations() {
+    jq -c --argjson i "$1" '.notes[$i].citations // [] | .[]' "$out" | while read -r c; do
+        path="$(printf '%s' "$c" | jq -r '.path // empty')" line="$(printf '%s' "$c" | jq -r '.line // 0')"
+        commit="$(printf '%s' "$c" | jq -r '.commit // empty')" quote="$(printf '%s' "$c" | jq -r '.quote // ""' | squash)"
+        if [ -n "$path" ]; then
+            label="$path:$line"
+            case "$path" in
+                /* | .. | ../* | */../* | */..) echo "$label is outside the repository"; continue ;;
+            esac
+            dir="$(cd "$(dirname "$root/$path")" 2>/dev/null && pwd -P)"
+            case "$dir/" in "$real_root"/*) ;; *) echo "$label isn't in the repository"; continue ;; esac
+            [ -f "$root/$path" ] || { echo "$label isn't in the repository"; continue; }
+            case "$line" in "" | *[!0-9]*) echo "$label has no line number"; continue ;; esac
+            [ "${#quote}" -ge 8 ] || { echo "$label has no quote of 8 characters or more"; continue; }
+            lo=$((line > 3 ? line - 3 : 1))
+            sed -n "${lo},$((line + 3))p" "$root/$path" | squash | grep -qF -- "$quote" ||
+                echo "$label doesn't have the quoted text within 3 lines"
+        elif [ -n "$commit" ]; then
+            label="$commit"
+            case "$commit" in *[!0-9a-f]*) echo "$label isn't a commit hash"; continue ;; esac
+            [ "${#commit}" -ge 7 ] && [ "${#commit}" -le 40 ] || { echo "$label isn't a commit hash"; continue; }
+            git -C "$root" cat-file -e "$commit^{commit}" 2>/dev/null || { echo "$label isn't in the history"; continue; }
+            [ "${#quote}" -ge 8 ] || { echo "$label has no quote of 8 characters or more"; continue; }
+            git -C "$root" show --no-ext-diff --no-textconv --format=%B "$commit" 2>/dev/null | squash | grep -qF -- "$quote" ||
+                echo "$label doesn't have the quoted text in its message or diff"
+        else
+            echo "a citation names no path or commit"
+        fi
     done
 }
 
@@ -276,7 +337,15 @@ dream() {
     find_memory
     take_lock || { say "another run for $root is still going; skipped"; return 0; }
     recover
-    ts="$(date +%Y%m%d-%H%M%S)-$$" run="$state/runs/$ts"
+    # The schedule fires daily, so a Mac asleep at the hour still catches up the next day, but a project dreams only
+    # every_days. Two hours' slack, so a run at 13:05 doesn't push the next one to 13:00 two days later by a day.
+    if [ "${scheduled:-0}" = 1 ] && [ -f "$state/last-call" ]; then
+        age=$(($(date +%s) - $(mtime "$state/last-call")))
+        if [ "$age" -lt $((every_days * 86400 - 7200)) ]; then
+            say "dreamed $((age / 3600)) hours ago; the schedule dreams every $every_days days"
+            return 0
+        fi
+    fi
     pending="$state/pending.$$"
     collect > "$pending"
     if [ ! -s "$pending" ]; then
@@ -285,23 +354,76 @@ dream() {
         return 0
     fi
     if [ "$dry_run" = 1 ]; then
-        say "would read, oldest first:"
-        while IFS="$tab" read -r source id file mark _ from; do
-            printf '  %s:%s  %s  lines %s-%s\n' "$source" "$id" "$file" "$from" "$mark"
-        done < "$pending"
-        rm -f "$pending"
+        plan
         return 0
     fi
-    if [ -n "$gitdir" ] && [ -n "$(git -C "$gitdir" status --porcelain --untracked-files=all -- "$rel" 2>/dev/null)" ]; then
-        rm -f "$pending"
-        warn "$mem has changes nobody has committed yet. Review them first: git -C $gitdir diff -- $rel; then commit them, or undo with: git -C $gitdir clean -fd -- $rel; git -C $gitdir restore -- $rel"
-        notify "$(basename "$root"): review the last memory changes before the next dream"
-        return 1
+    if [ -n "$gitdir" ]; then
+        changes="$(git -C "$gitdir" status --porcelain --untracked-files=all -- "$rel" 2>/dev/null)"
+        # The index install.sh adds, as it added it and not committed yet, isn't a change to review.
+        [ "$changes" = "?? $rel/README.md" ] && cmp -s "$mem/README.md" "$here/../templates/memory.md" && changes=""
+        if [ -n "$changes" ]; then
+            rm -f "$pending"
+            warn "$mem has changes nobody has committed yet. Review them first: git -C $gitdir diff -- $rel; then commit them, or undo with: git -C $gitdir clean -fd -- $rel; git -C $gitdir restore -- $rel"
+            notify "$(basename "$root"): review the last memory changes before the next dream"
+            return 1
+        fi
     fi
-    before="$(hash_dir "$mem")"
-    mkdir -p "$run" || return 1
     command -v claude >/dev/null 2>&1 || { warn "the claude command isn't installed; the dream needs it for its model call"; return 1; }
 
+    # Batches until nothing is left or max_batches have run; the rest waits for the next run. All of one run's
+    # batches are reviewed as one diff.
+    batch=1
+    while :; do
+        run_batch || return 1
+        collect > "$pending"
+        [ -s "$pending" ] && [ "$batch" -lt "$max_batches" ] || break
+        batch=$((batch + 1))
+    done
+    left
+    rm -f "$pending"
+    for d in backups runs; do
+        ls -1 "$state/$d" | sort -r | tail -n "+$((keep_backups + 1))" | while read -r b; do rm -rf "${state:?}/$d/$b"; done
+    done
+}
+
+# What's still pending after a run. Claude Code deletes a transcript some weeks after it last changed (30 days
+# unless cleanupPeriodDays says otherwise), so a session left waiting that long is lost: past 20 days, say so.
+left() {
+    n="$(grep -vc "^claude-memory$tab" "$pending")"
+    [ "$n" -gt 0 ] || return 0
+    oldest="$(grep -v "^claude-memory$tab" "$pending" | cut -f 5 | sort -n | head -n 1)"
+    days=$((($(date +%s) - oldest) / 86400))
+    say "$n session(s) wait for the next run; the oldest last changed $days day(s) ago"
+    if [ "$days" -ge 20 ]; then
+        warn "a session waiting since $days days ago may be deleted by Claude Code at 30; run agent-workflow dream again, or raise DREAM_MAX_BATCHES"
+        notify "$(basename "$root"): sessions $days days old wait to be read; run the dream again"
+    fi
+}
+
+# --dry-run: the batches the pending sessions make, read into a copy of the ledger, so nothing is marked read and
+# no model is called. Only the first max_batches run now.
+plan() {
+    cp "$ledger" "$state/dry.$$" && ledger="$state/dry.$$"
+    b=1
+    while [ -s "$pending" ] && [ "$b" -le 100 ]; do
+        when="this run" && [ "$b" -gt "$max_batches" ] && when="a later run"
+        say "batch $b ($when):"
+        digests "$state/dry.$$.sessions" < "$pending" > /dev/null
+        awk -F '\t' '{ if ($1 == "claude-memory") printf "  %s:%s, %d bytes\n", $1, $2, $5
+                       else printf "  %s:%s, lines %s-%s, %d bytes\n", $1, $2, $4, $3, $5 }' "$state/dry.$$.sessions"
+        [ -s "$state/dry.$$.sessions" ] || { say "  nothing could be read"; break; }
+        mark_read "$state/dry.$$.sessions"
+        collect > "$pending"
+        b=$((b + 1))
+    done
+    rm -f "$state/dry.$$" "$state/dry.$$.sessions" "$pending"
+}
+
+# One batch: the model call on the sessions that fit, then the checks, the swap and the ledger.
+run_batch() {
+    ts="$(date +%Y%m%d-%H%M%S)-$$-$batch" run="$state/runs/$ts"
+    before="$(hash_dir "$mem")"
+    mkdir -p "$run" || return 1
     input="$state/input.$$"
     {
         cat "$here/prompt.md"
@@ -310,8 +432,8 @@ dream() {
         printf '\n## Sessions\n'
         digests "$run/sessions.tsv" < "$pending"
     } > "$input"
-    rm -f "$pending"
     if ! grep -q '===== BEGIN ' "$input"; then
+        rm -f "$input"
         # Sessions with nothing to read, only tool calls say: marked read with no model call.
         mark_read "$run/sessions.tsv"
         say "the new sessions held no text to read; marked them read"
@@ -319,7 +441,9 @@ dream() {
     fi
 
     out="$run/output.json"
-    say "reading $(wc -l < "$run/sessions.tsv" | tr -d ' ') session(s) with $model"
+    # What the schedule counts from: a model call, the only part that costs.
+    touch "$state/last-call"
+    say "batch $batch: reading $(wc -l < "$run/sessions.tsv" | tr -d ' ') session(s) with $model"
     (cd "$root" && claude -p --model "$model" --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob \
         --permission-mode dontAsk --no-session-persistence --output-format json --max-budget-usd "$budget" \
         --json-schema "$(cat "$here/schema.json")" < "$input") > "$run/response.json" 2> "$run/model.err"
@@ -330,25 +454,22 @@ dream() {
                  | (.notes | type) == "array" and (.conflicts | type) == "array"
                    and (.unverified_claims | type) == "array" and (.proposals | type) == "array"' \
             "$run/response.json" > /dev/null 2>&1; then
-        warn "the model call failed or returned no usable answer; nothing changed, and the next run reads the same sessions. See $run/"
+        warn "the model call failed or returned no usable answer; nothing changed in this batch, and the next run reads the same sessions. See $run/"
         notify "$(basename "$root"): the dream failed; see $run"
         return 1
     fi
     jq '.structured_output // (.result | fromjson)' "$run/response.json" > "$out"
 
     apply || {
-        rm -rf "$staging" "$run/check" "$run/scrub"
-        warn "nothing changed, and the next run reads the same sessions. See $run/"
+        rm -rf "$staging" "$run/check" "$run/scrub" "$run/scrub.names"
+        warn "nothing changed in this batch, and the next run reads the same sessions. See $run/"
         notify "$(basename "$root"): the dream failed; see $run"
         return 1
     }
     mark_read "$run/sessions.tsv"
     report
     # The answer can quote refused secrets, and the scrub list is private: only the report stays.
-    rm -f "$run/check" "$run/scrub" "$out" "$run/response.json"
-    for d in backups runs; do
-        ls -1 "$state/$d" | sort -r | tail -n "+$((keep_backups + 1))" | while read -r b; do rm -rf "${state:?}/$d/$b"; done
-    done
+    rm -f "$run/check" "$run/scrub" "$run/scrub.names" "$out" "$run/response.json"
 }
 
 # Builds the new memory in docs/.memory.new, beside the old on the same disk, checks it, and swaps it in.
@@ -360,7 +481,7 @@ apply() {
     else
         mkdir -p "$staging" || { warn "couldn't create $staging"; return 1; }
     fi
-    scrub="$run/scrub" && grep '[^[:space:]]' "$(git -C "$root" rev-parse --path-format=absolute --git-path info/scrub-words)" > "$scrub" 2>/dev/null
+    scrub="$run/scrub" && scrub_words "$scrub"
     (cd "$staging" && ls -1 ./*.md archive/*.md 2>/dev/null) | sed 's|^\./||; s|^archive/||; s|\.md$||' | grep -vx README | sort -u > "$run/before"
     : > "$run/created" && : > "$run/updated" && : > "$run/archived" && : > "$run/refused" && : > "$run/downgraded"
     n="$(jq '.notes | length' "$out")" i=0
@@ -373,7 +494,7 @@ apply() {
         fi
         # Every field that reaches a file, the archive's reason and the slug included.
         jq -r --argjson i "$i" '.notes[$i] | [.slug, .description, .evidence, .body, .reason, .superseded_by]
-            | map(. // "") | join("\n")' "$out" > "$run/check"
+            + [(.citations // [])[] | .path, .commit] | map(. // "" | tostring) | join("\n")' "$out" > "$run/check"
         if leaks "$run/check"; then
             printf '%s: it looks like it holds a secret or personal data\n' "$slug" >> "$run/refused"
             i=$((i + 1)) && continue
@@ -388,15 +509,16 @@ apply() {
             fi
             i=$((i + 1)) && continue
         fi
-        status="$(field "$i" .status)" evidence="$(field "$i" .evidence)"
+        status="$(field "$i" .status)" evidence="$(field "$i" .evidence)" cited="$(citations "$i")"
+        [ -n "$cited" ] && evidence="$cited${evidence:+; $evidence}"
         if [ "$status" = confirmed ]; then
-            gone="$(missing_evidence "$evidence" | tr '\n' ' ' | sed 's/ $//')"
-            if ! cites "$evidence"; then
+            bad="$(bad_citations "$i" | paste -sd ';' - | sed 's/;/; /g')"
+            if [ -z "$cited" ]; then
                 status=unverified
-                printf '%s: its evidence cites no path:line or commit\n' "$slug" >> "$run/downgraded"
-            elif [ -n "$gone" ]; then
-                status=unverified evidence="$evidence (not found: $gone)"
-                printf '%s: its evidence names %s, which the repository doesn'"'"'t have\n' "$slug" "$gone" >> "$run/downgraded"
+                printf '%s: it cites no file line or commit\n' "$slug" >> "$run/downgraded"
+            elif [ -n "$bad" ]; then
+                status=unverified evidence="$evidence (not found: $bad)"
+                printf '%s: %s\n' "$slug" "$bad" >> "$run/downgraded"
             fi
         fi
         new="$(field "$i" '.sources | join(", ")')"
@@ -437,8 +559,8 @@ apply() {
 mark_read() {
     awk -F '\t' -v OFS='\t' 'FILENAME == ARGV[1] { done[$1 FS $2] = $3; next }
         ($1 FS $2) in done { next } { print }
-        END { for (k in done) { split(k, p, FS); print p[1], p[2], done[k] } }' "$1" "$state/ledger.tsv" 2>/dev/null |
-        LC_ALL=C sort > "$state/ledger.new" && mv "$state/ledger.new" "$state/ledger.tsv"
+        END { for (k in done) { split(k, p, FS); print p[1], p[2], done[k] } }' "$1" "$ledger" 2>/dev/null |
+        LC_ALL=C sort > "$ledger.new" && mv "$ledger.new" "$ledger"
 }
 
 report() {
@@ -446,7 +568,11 @@ report() {
     {
         printf '# Dream: %s, %s\n\n' "$(basename "$root")" "$ts"
         printf 'Model %s, cost $%s.\n' "$model" "$(jq -r '.total_cost_usd // "?"' "$run/response.json")"
-        awk -F '\t' '{ printf "%s:%s, lines %s-%s\n", $1, $2, $4, $3 }' "$run/sessions.tsv" > "$run/read"
+        [ "$has_list" = 1 ] ||
+            printf '\nNo scrub-words list has a word, so names were checked only against the commit authors. Add the words to keep out, such as real names, one per line, to %s.\n' \
+                "$(git -C "$root" rev-parse --path-format=absolute --git-path info/scrub-words)"
+        awk -F '\t' '{ if ($1 == "claude-memory") printf "%s:%s\n", $1, $2; else printf "%s:%s, lines %s-%s\n", $1, $2, $4, $3 }' \
+            "$run/sessions.tsv" > "$run/read"
         list_section "Sessions read" "$run/read"
         list_section "Created" "$run/created"
         list_section "Updated" "$run/updated"
@@ -532,7 +658,7 @@ case "${1:-}" in
     --dry-run) dry_run=1 && dream "${2:-.}" ;;
     --enable) enable "${2:-.}" ;;
     --disable) disable "${2:-.}" ;;
-    --all) DREAM_NOTIFY=1 dream_all ;;
+    --all) scheduled=1 DREAM_NOTIFY=1 dream_all ;;
     -h | --help) sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' ;;
     -*) sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' >&2 && exit 2 ;;
     *) dream "${1:-.}" ;;

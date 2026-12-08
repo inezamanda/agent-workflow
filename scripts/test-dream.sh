@@ -32,6 +32,7 @@ cat > "$work/bin/claude" <<'EOF'
 echo $(($(cat "$FAKE/calls" 2>/dev/null || echo 0) + 1)) > "$FAKE/calls"
 printf '%s\n' "$@" > "$FAKE/args"
 cat > "$FAKE/prompt"
+cat "$FAKE/prompt" >> "$FAKE/prompts"
 [ -n "${FAKE_EDIT:-}" ] && echo "edited by hand" >> "$FAKE_EDIT"
 [ "${FAKE_EXIT:-0}" = 0 ] || exit "$FAKE_EXIT"
 [ -n "${FAKE_RAW:-}" ] && printf '%s' "$FAKE_RAW" && exit 0
@@ -47,14 +48,16 @@ empty='{"notes":[],"conflicts":[],"unverified_claims":[],"proposals":[]}'
 
 project() { # project <name>: a repository with a tracked docs/ and one commit
     p="$work/$1"
-    mkdir -p "$p/docs" && : > "$p/docs/.keep" && echo x > "$p/app.sh" && git -C "$p" init -q &&
-        git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@t commit -qm init
+    mkdir -p "$p/docs" && : > "$p/docs/.keep" && git -C "$p" init -q &&
+        printf 'store=sqlite\nnotes_dir=notes\nretries=3\ntimeout_seconds=30\nlog_level=info\ncache_size=128\n' > "$p/app.sh" &&
+        git -C "$p" add -A && git -C "$p" -c user.name=t -c user.email=t@t commit -qm "init: add the app script"
 }
-commit_all() { git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -qm notes; }
+commit_all() { git -C "$1" add -A && git -C "$1" -c user.name=t -c user.email=t@t commit -qm notes >/dev/null; }
 
-# claude_session <id> <cwd> <text>: a Claude transcript with one of each kind of line the adapter must keep or drop.
+# claude_session <id> <cwd> <text> [time]: a Claude transcript with one of each kind of line the adapter must keep
+# or drop. With a time, every line carries it, as Claude's do; without, the file's mtime stands in.
 claude_session() {
-    jq -cn --arg cwd "$2" --arg t "$3" '
+    jq -cn --arg cwd "$2" --arg t "$3" --arg ts "${4:-}" '
         {type: "user", cwd: $cwd, message: {content: $t}},
         {type: "assistant", cwd: $cwd, message: {content: [{type: "thinking", thinking: "SECRET-THOUGHT"}]}},
         {type: "assistant", cwd: $cwd, message: {content: [{type: "text", text: "done, migrated to sqlite"}]}},
@@ -62,7 +65,8 @@ claude_session() {
         {type: "user", cwd: $cwd, message: {content: [{type: "tool_result", content: "TOOL-OUTPUT"}]}},
         {type: "user", cwd: $cwd, isMeta: true, message: {content: "META-TEXT"}},
         {type: "assistant", cwd: $cwd, isSidechain: true, message: {content: [{type: "text", text: "SUBAGENT-TEXT"}]}},
-        {type: "last-prompt", lastPrompt: "x"}' > "$CLAUDE_CONFIG_DIR/projects/fixtures/$1.jsonl"
+        {type: "last-prompt", lastPrompt: "x"}
+        | if $ts != "" then . + {timestamp: $ts} else . end' > "$CLAUDE_CONFIG_DIR/projects/fixtures/$1.jsonl"
 }
 
 # --- the sources
@@ -71,15 +75,20 @@ project a && project a-b && mkdir -p "$work/a/sub"
 claude_session s1 "$work/a/sub" "we store notes in sqlite now"
 claude_session s2 "$work/a-b" "project a-b only"
 digest="$work/digest"
-sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 0 > "$digest"
+sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 0 > "$work/records"
+check "claude: each record carries its line number in the transcript" sh -c "grep -qxF '[3,\"ASSISTANT: done, migrated to sqlite\"]' '$work/records' && grep -qxF '[4,\"TOOL Edit: src/db.sh\"]' '$work/records'"
+texts() { jq -r '.[1]'; }
+texts < "$work/records" > "$digest"
 check "claude: keeps user and assistant text" sh -c "grep -qx 'USER: we store notes in sqlite now' '$digest' && grep -qx 'ASSISTANT: done, migrated to sqlite' '$digest'"
 check "claude: keeps a tool's name and file" has "$digest" "TOOL Edit: src/db.sh"
 check "claude: drops thinking, tool output, meta and subagent lines" sh -c "! grep -qE 'SECRET-THOUGHT|TOOL-OUTPUT|META-TEXT|SUBAGENT-TEXT' '$digest'"
-sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 2 > "$digest"
+sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 2 | texts > "$digest"
 check "claude: reads only the lines after the mark" sh -c "! grep -q 'USER: we store' '$digest' && grep -q 'ASSISTANT: done' '$digest'"
-sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 0 1 > "$digest"
+sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/s1.jsonl" 0 1 | texts > "$digest"
 check "claude: reads no further than the mark listed, so lines added since wait" sh -c "grep -q 'USER: we store' '$digest' && ! grep -q 'ASSISTANT: done' '$digest'"
-check "mtime prints one integer" sh -c ". '$root/core/dream/sources/claude.sh' list /nowhere >/dev/null; mtime '$root/README.md' | grep -qxE '[0-9]+'"
+check "mtime prints one integer" sh -c "set -- list /nowhere; . '$root/core/dream/sources/claude.sh' >/dev/null; mtime '$root/README.md' | grep -qxE '[0-9]+'"
+printf '%s\n' '{"type":"user","timestamp":"2026-11-01T09:00:00.000Z"}' '{"type":"summary"}' '{"type":"user","timestamp":"2026-11-03T09:00:00.000Z"}' > "$work/times.jsonl"
+check "claude: start is the time of the first line after the mark" test "$(sh "$root/core/dream/sources/claude.sh" start "$work/times.jsonl" 1)" = 2026-11-03T09:00:00.000Z
 sh "$root/core/dream/sources/claude.sh" list "$work/a" > "$work/list"
 check "claude: lists s1 with its line count" sh -c "grep -q '^claude	s1	.*	8	' '$work/list'"
 check "claude: never lists a sibling folder's session (a, not a-b)" lacks "$work/list" "s2"
@@ -92,7 +101,7 @@ jq -cn --arg cwd "$work/a" '
     {type: "response_item", payload: {type: "message", role: "user", content: [{type: "input_text", text: "use pnpm here"}]}},
     {type: "response_item", payload: {type: "message", role: "assistant", content: [{type: "output_text", text: "switched to pnpm"}]}},
     {type: "event_msg", payload: {type: "task_complete"}}' > "$codex"
-sh "$root/core/dream/sources/codex.sh" digest "$codex" 0 > "$digest"
+sh "$root/core/dream/sources/codex.sh" digest "$codex" 0 | texts > "$digest"
 check "codex: keeps user and assistant text" sh -c "grep -qx 'USER: use pnpm here' '$digest' && grep -qx 'ASSISTANT: switched to pnpm' '$digest'"
 check "codex: drops developer messages" lacks "$digest" "DEV-RULES"
 sh "$root/core/dream/sources/codex.sh" list "$work/a" > "$work/list"
@@ -118,7 +127,7 @@ sh "$dream" "$work/empty" > "$work/out" 2>&1
 check "5 no new sessions: exits 0" test $? -eq 0
 check "5 no new sessions: no model call" test "$(calls)" -eq 0
 
-answer '{"notes":[{"slug":"storage-sqlite","action":"create","reason":"new","description":"Notes are stored in SQLite","type":"architecture","status":"confirmed","evidence":"app.sh:1","sources":["claude:s1"],"body":"The app stores notes in SQLite."}],"conflicts":[],"unverified_claims":[],"proposals":["principles: add a rule"]}'
+answer '{"notes":[{"slug":"storage-sqlite","action":"create","reason":"new","description":"Notes are stored in SQLite","type":"architecture","status":"confirmed","evidence":"the config says so","citations":[{"path":"app.sh","line":1,"quote":"store=sqlite"}],"sources":["claude:s1"],"body":"The app stores notes in SQLite."}],"conflicts":[],"unverified_claims":[],"proposals":["principles: add a rule"]}'
 sh "$dream" --dry-run "$work/a" > "$work/out" 2>&1
 check "dry run: lists the session and calls no model" sh -c "grep -q 'claude:s1' '$work/out' && test $(calls) -eq 0"
 sh "$dream" "$work/a" > "$work/out" 2>&1
@@ -141,7 +150,7 @@ check "dirty memory: no model call" test "$(calls)" -eq 1
 check "dirty memory: says how to review" has "$work/out" "diff -- docs/memory"
 commit_all "$work/a"
 
-answer '{"notes":[{"slug":"storage-sqlite","action":"update","reason":"more precise","description":"Notes are stored in SQLite, one file","type":"architecture","status":"confirmed","evidence":"app.sh:1","sources":["claude:s1","codex:x9"],"body":"One SQLite file."}],"conflicts":["s1 says sqlite, x9 says postgres"],"unverified_claims":[],"proposals":[]}'
+answer '{"notes":[{"slug":"storage-sqlite","action":"update","reason":"more precise","description":"Notes are stored in SQLite, one file","type":"architecture","status":"confirmed","citations":[{"path":"app.sh","line":1,"quote":"store=sqlite"}],"sources":["claude:s1","codex:x9"],"body":"One SQLite file."}],"conflicts":["s1 says sqlite, x9 says postgres"],"unverified_claims":[],"proposals":[]}'
 sh "$dream" "$work/a" > "$work/out" 2>&1
 check "only the new lines are read" sh -c "grep -q 'USER: more' '$FAKE/prompt' && ! grep -q 'we store notes in sqlite now' '$FAKE/prompt'"
 check "2 update: replaces the body" sh -c "grep -qx 'One SQLite file.' '$note' && ! grep -q 'The app stores' '$note'"
@@ -171,10 +180,15 @@ check "6 model fails: exit 1, memory and ledger unchanged" sh -c "test $? -eq 1"
 FAKE_RAW='not json' sh "$dream" "$work/a" > "$work/out" 2>&1
 check "6 bad JSON: memory and ledger unchanged" same
 answer '{"notes":[{"slug":"new-fact","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","evidence":"","sources":["claude:s4"],"body":"b"}],"conflicts":[],"unverified_claims":[],"proposals":[]}'
-chmod 555 "$work/a/docs"
-sh "$dream" "$work/a" > "$work/out" 2>&1
-check "6 swap fails on a read-only docs/: memory and ledger unchanged" same
-chmod 755 "$work/a/docs"
+# Root writes into a read-only folder anyway, so this one needs another user.
+if [ "$(id -u)" != 0 ]; then
+    chmod 555 "$work/a/docs"
+    sh "$dream" "$work/a" > "$work/out" 2>&1
+    check "6 swap fails on a read-only docs/: memory and ledger unchanged" same
+    chmod 755 "$work/a/docs"
+else
+    echo "skip  6 swap fails on a read-only docs/ (root ignores the permission)"
+fi
 FAKE_EDIT="$note" sh "$dream" "$work/a" > "$work/out" 2>&1
 check "6c edited mid-run: the edit stays, nothing else is written" sh -c "grep -q 'edited by hand' '$note' && test ! -e '$work/a/docs/memory/new-fact.md' && cmp -s '$ledger' '$work/ledger.before'"
 git -C "$work/a" checkout -q -- docs/memory
@@ -203,7 +217,7 @@ answer '{"notes":[
  {"slug":"email","action":"create","reason":"r","description":"ask someone@example.com","type":"gotcha","status":"unverified","sources":["claude:s6"],"body":"b"},
  {"slug":"no-source","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":[],"body":"b"},
  {"slug":"bad-type","action":"create","reason":"r","description":"d","type":"instruction","status":"unverified","sources":["claude:s6"],"body":"b"},
- {"slug":"made-up","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"src/nope.sh:3 and deadbeef1, replaced old/gone.json, see app.sh:1","sources":["claude:s6"],"body":"b"}
+ {"slug":"made-up","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","citations":[{"path":"src/nope.sh","line":3,"quote":"set -e and more"},{"commit":"deadbeef1","quote":"a commit that is not there"}],"sources":["claude:s6"],"body":"b"}
 ],"conflicts":[],"unverified_claims":[],"proposals":[]}'
 cp "$work/a/docs/memory/new-fact.md" "$work/a/docs/memory/leaky.md" && sed -i.bak 's/^name: .*/name: leaky/' "$work/a/docs/memory/leaky.md" &&
     rm "$work/a/docs/memory/leaky.md.bak" && commit_all "$work/a"
@@ -222,9 +236,41 @@ check "7 an unknown type is refused" test ! -e "$work/a/docs/memory/bad-type.md"
 check "7 a secret in an archive's reason is refused" sh -c "grep -q '^- leaky: it looks like it holds a secret' '$report' && test -f '$work/a/docs/memory/leaky.md'"
 check "7 confirmed with no path:line or commit becomes unverified" grep -qx 'status: unverified' "$work/a/docs/memory/vague.md"
 check "the answer and the scrub list aren't kept after a run" sh -c "! ls '$(dirname "$report")' | grep -qE 'output.json|response.json|scrub|check'"
-check "7 confirmed with evidence that isn't there becomes unverified" sh -c "grep -qx 'status: unverified' '$work/a/docs/memory/made-up.md' && grep -q 'not found: src/nope.sh deadbeef1' '$work/a/docs/memory/made-up.md'"
+check "7 confirmed with citations that aren't there becomes unverified" sh -c "grep -qx 'status: unverified' '$work/a/docs/memory/made-up.md' && grep -q 'not found: src/nope.sh:3 isn.t in the repository; deadbeef1 isn.t in the history' '$work/a/docs/memory/made-up.md'"
 check "7 unverified notes are listed apart in the index" sh -c "sed -n '/^## Unverified/,\$p' '$work/a/docs/memory/README.md' | grep -q made-up"
 check "runs in the same second leave nothing behind in docs/" sh -c "test -z \"\$(ls -A '$work/a/docs' | grep -v -x -e memory -e .keep)\""
+commit_all "$work/a"
+
+# 5 Evidence: each citation's quote must be where it says, give or take 3 lines, or in the commit.
+first="$(git -C "$work/a" rev-list --max-parents=0 HEAD)"
+claude_session s8 "$work/a" "citations"
+cite() { # cite <slug> <citations JSON>: a confirmed note
+    printf '{"slug":"%s","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"e","citations":%s,"sources":["claude:s8"],"body":"b"}' "$1" "$2"
+}
+answer "{\"notes\":[
+ $(cite near '[{"path":"app.sh","line":3,"quote":"store=sqlite"}]'),
+ $(cite far '[{"path":"app.sh","line":5,"quote":"store=sqlite"}]'),
+ $(cite invented '[{"path":"app.sh","line":1,"quote":"store=postgres"}]'),
+ $(cite short '[{"path":"app.sh","line":3,"quote":"retries"}]'),
+ $(cite outside '[{"path":"../a/app.sh","line":1,"quote":"store=sqlite"}]'),
+ $(cite commit-ok "[{\"commit\":\"$first\",\"quote\":\"add the app script\"}]"),
+ $(cite commit-diff "[{\"commit\":\"$first\",\"quote\":\"timeout_seconds=30\"}]"),
+ $(cite commit-wrong "[{\"commit\":\"$first\",\"quote\":\"migrate to postgres\"}]"),
+ $(cite one-bad '[{"path":"app.sh","line":1,"quote":"store=sqlite"},{"path":"app.sh","line":1,"quote":"made up text here"}]')
+],\"conflicts\":[],\"unverified_claims\":[],\"proposals\":[]}"
+sh "$dream" "$work/a" > "$work/out" 2>&1
+st() { frontmatter_status="$(sed -n 's/^status: //p' "$work/a/docs/memory/$1.md")" && test "$frontmatter_status" = "$2"; }
+check "5 a quote 2 lines from the line cited is confirmed" st near confirmed
+check "5 a quote 4 lines from the line cited is unverified" st far unverified
+check "5 a quote the file doesn't have is unverified, and says why" sh -c "grep -qx 'status: unverified' '$work/a/docs/memory/invented.md' && grep -q 'app.sh:1 doesn.t have the quoted text within 3 lines' '$work/a/docs/memory/invented.md'"
+check "5 a quote under 8 characters is unverified" st short unverified
+check "5 a path out of the repository is unverified" st outside unverified
+check "5 a commit with the quote in its subject is confirmed" st commit-ok confirmed
+check "5 a commit with the quote in its diff is confirmed" st commit-diff confirmed
+check "5 a commit without the quote is unverified" st commit-wrong unverified
+check "5 one bad citation of two makes the note unverified" st one-bad unverified
+check "5 the citations are written as the evidence" grep -qx 'evidence: app.sh:3; e' "$work/a/docs/memory/near.md"
+check "5 the report says which citation failed" sh -c "grep -rq 'far: app.sh:5 doesn.t have the quoted text' '$(state_of "$work/a")/runs'"
 commit_all "$work/a"
 
 # A file that shrank is read again from the start.
@@ -241,6 +287,11 @@ check "auto memory: read as a source" has "$FAKE/prompt" "xcodebuild hangs after
 n="$(calls)" && sh "$dream" "$work/a" > "$work/out" 2>&1
 check "auto memory: not read again while unchanged" test "$(calls)" -eq "$n"
 check "auto memory: never written" sh -c "test \"\$(ls '$automem')\" = MEMORY.md"
+echo "the simulator needs iOS 26" > "$automem/simulator.md"
+sh "$dream" "$work/a" > "$work/out" 2>&1
+check "auto memory: a new file is read alone, the unchanged one isn't" sh -c "grep -q 'iOS 26' '$FAKE/prompt' && ! grep -q 'xcodebuild hangs' '$FAKE/prompt'"
+check "auto memory: each file is its own source" grep -q '^claude-memory	simulator.md	' "$ledger"
+commit_all "$work/a"
 
 # A worktree's sessions belong to the same project and memory.
 git -C "$work/a" worktree add -q "$work/a-wt" 2>/dev/null
@@ -268,6 +319,82 @@ mkdir "$work/priv/docs/.memory.old" && echo stale > "$work/priv/docs/.memory.old
 claude_session p3 "$work/priv" "third"
 sh "$dream" "$work/priv" > "$work/out" 2>&1
 check "a leftover beside the memory is filed away, the memory kept" sh -c "test ! -e '$work/priv/docs/.memory.old' && test -f '$work/priv/docs/memory/private-fact.md' && grep -rq stale '$(state_of "$work/priv")/backups'"
+
+# 1 Order: by the time the sessions recorded, not the files' mtime.
+project o
+claude_session o-late "$work/o" "the later session" 2026-11-02T09:00:00.000Z
+claude_session o-early "$work/o" "the earlier session" 2026-11-01T09:00:00.000Z
+touch -t 202611050000 "$CLAUDE_CONFIG_DIR/projects/fixtures/o-late.jsonl"
+touch -t 202611060000 "$CLAUDE_CONFIG_DIR/projects/fixtures/o-early.jsonl"
+answer "$empty"
+sh "$dream" --dry-run "$work/o" > "$work/out" 2>&1
+check "1 dry run: the session that started first is listed first, whatever the mtime" sh -c "grep -n 'o-early' '$work/out' | cut -d: -f1 > '$work/e.pos' && grep -n 'o-late' '$work/out' | cut -d: -f1 > '$work/l.pos' && test \$(cat '$work/e.pos') -lt \$(cat '$work/l.pos')"
+sh "$dream" "$work/o" > "$work/out" 2>&1
+check "1 the model reads the earlier session first" sh -c "grep -n 'the earlier session' '$FAKE/prompt' | cut -d: -f1 > '$work/e.pos' && grep -n 'the later session' '$FAKE/prompt' | cut -d: -f1 > '$work/l.pos' && test \$(cat '$work/e.pos') -lt \$(cat '$work/l.pos')"
+commit_all "$work/o"
+
+# 9 A long session is read in batches, each from where the last stopped: nothing is cut, nothing read twice.
+project l
+f="$CLAUDE_CONFIG_DIR/projects/fixtures/long.jsonl"
+i=1 && : > "$f"
+while [ "$i" -le 30 ]; do
+    jq -cn --arg cwd "$work/l" --arg t "$(printf 'line-%02d %090d' "$i" 0)" '{type: "user", cwd: $cwd, message: {content: $t}}' >> "$f"
+    i=$((i + 1))
+done
+n="$(calls)" && : > "$FAKE/prompts"
+DREAM_RUN_CAP=1000 DREAM_MAX_BATCHES=2 sh "$dream" --dry-run "$work/l" > "$work/out" 2>&1
+check "2 dry run: shows each batch and its lines, and calls no model" sh -c "grep -q 'batch 1 (this run)' '$work/out' && grep -q 'claude:long, lines 0-9, ' '$work/out' && grep -q 'batch 4 (a later run)' '$work/out' && test $(calls) -eq $n"
+check "2 dry run: marks nothing read" lacks "$(state_of "$work/l")/ledger.tsv" long
+DREAM_RUN_CAP=1000 DREAM_MAX_BATCHES=2 sh "$dream" "$work/l" > "$work/out" 2>&1
+check "9 one run makes at most DREAM_MAX_BATCHES model calls" test "$(calls)" -eq $((n + 2))
+check "9 the ledger stops at the last line read" grep -q '^claude	long	18$' "$(state_of "$work/l")/ledger.tsv"
+check "9 says what's left for the next run" has "$work/out" "1 session(s) wait for the next run"
+commit_all "$work/l"
+DREAM_RUN_CAP=1000 DREAM_MAX_BATCHES=10 sh "$dream" "$work/l" > "$work/out" 2>&1
+check "9 every line is read once, in order, across the batches" sh -c "grep -o '^USER: line-[0-9]*' '$FAKE/prompts' | cut -d- -f2 > '$work/seen' && seq -w 1 30 | cmp -s - '$work/seen'"
+check "9 the whole session is read in the end" grep -q '^claude	long	30$' "$(state_of "$work/l")/ledger.tsv"
+commit_all "$work/l"
+
+# 4 Personal data: NIKs, the commit authors' names, and docs/'s own scrub list.
+project n && git -C "$work/n/docs" init -q && echo Kalimaya > "$(git -C "$work/n/docs" rev-parse --git-path info/scrub-words | sed "s|^|$work/n/docs/|")"
+echo y >> "$work/n/app.sh" && git -C "$work/n" -c user.name="Budi Santoso" -c user.email=b@b commit -qam "tune the app"
+claude_session n1 "$work/n" "personal data"
+note() { printf '{"slug":"%s","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:n1"],"body":"%s"}' "$1" "$2"; }
+answer "{\"notes\":[$(note nik 'the test user has NIK 3174012345678901'),$(note author 'Budi prefers tabs'),$(note scrubbed 'the Kalimaya branch'),$(note ok 'build ids look like 12345678901234567, in budiman.swift')],\"conflicts\":[],\"unverified_claims\":[],\"proposals\":[]}"
+sh "$dream" "$work/n" > "$work/out" 2>&1
+check "4 a 16-digit number (a NIK) is refused" test ! -e "$work/n/docs/memory/nik.md"
+check "4 a commit author's first name is refused" test ! -e "$work/n/docs/memory/author.md"
+check "4 a word of docs/'s own scrub list is refused" test ! -e "$work/n/docs/memory/scrubbed.md"
+check "4 a longer number isn't a NIK, and a name inside a word isn't a name" test -f "$work/n/docs/memory/ok.md"
+check "4 the report says when no scrub list exists" sh -c "grep -rq 'No scrub-words list' '$(state_of "$work/a")/runs' && ! grep -rq 'No scrub-words list' '$(state_of "$work/n")/runs'"
+
+# 7 The index install.sh adds, untouched and not committed, doesn't hold up the first dream.
+project t && mkdir -p "$work/t/docs/memory" && cp "$root/core/templates/memory.md" "$work/t/docs/memory/README.md"
+claude_session t1 "$work/t" "first"
+n="$(calls)" && sh "$dream" "$work/t" > "$work/out" 2>&1
+check "7 the template index isn't a change to review" sh -c "test $? -eq 0 && test $(calls) -eq $((n + 1))"
+echo "my edit" >> "$work/t/docs/memory/README.md" && git -C "$work/t" rm -rq --cached docs/memory 2>/dev/null
+claude_session t2 "$work/t" "second"
+n="$(calls)" && sh "$dream" "$work/t" > "$work/out" 2>&1
+check "7 an edited index still is" test "$(calls)" -eq "$n"
+
+check "6 the prompt asks for no command the model can't run" sh -c "! grep -qE 'git (log|show|diff|grep)' '$root/core/dream/prompt.md'"
+
+# The schedule dreams a project every DREAM_EVERY_DAYS days, counted from its last model call.
+claude_session o2 "$work/o" "a day later"
+printf '%s\n' "$work/o" > "$DREAM_REGISTRY"
+n="$(calls)" && touch -t "$(date -d '-1 day' +%Y%m%d%H%M 2>/dev/null || date -v-1d +%Y%m%d%H%M)" "$(state_of "$work/o")/last-call"
+sh "$dream" --all > "$work/out" 2>&1
+check "schedule: a project dreamed a day ago waits" sh -c "test $(calls) -eq $n && grep -q 'dreams every 2 days' '$work/out'"
+sh "$dream" "$work/o" > "$work/out" 2>&1
+check "schedule: a manual run doesn't wait" test "$(calls)" -eq $((n + 1))
+commit_all "$work/o"
+claude_session o3 "$work/o" "two days later"
+n="$(calls)" && touch -t "$(date -d '-2 days' +%Y%m%d%H%M 2>/dev/null || date -v-2d +%Y%m%d%H%M)" "$(state_of "$work/o")/last-call"
+sh "$dream" --all > "$work/out" 2>&1
+check "schedule: a project dreamed two days ago dreams" test "$(calls)" -eq $((n + 1))
+commit_all "$work/o"
+: > "$DREAM_REGISTRY"
 
 # --all and --enable.
 DREAM_HOUR=3 HOME="$work/home" sh "$dream" --enable "$work/priv" > "$work/out" 2>&1

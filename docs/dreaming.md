@@ -1,6 +1,6 @@
 # Spec: dreaming (self-maintaining project memory)
 
-Audit, architecture and plan for a background process that reads finished agent sessions and keeps a project's memory accurate. Nothing here is built yet; the maintainer approves this spec first.
+Audit, architecture and plan for a background process that reads finished agent sessions and keeps a project's memory accurate. Built and merged (PR #9, 2 Dec 2026); the fixes from its first real run are under "First real run (8 Dec 2026)".
 
 ## Context
 
@@ -60,7 +60,7 @@ description: xcodebuild often hangs after its tests finish; read the log, then p
 type: architecture | convention | lesson | reference | gotcha
 status: confirmed | unverified
 updated: 2026-12-02
-evidence: scripts/test.sh:41; commit 3f2a1c0
+evidence: scripts/test.sh:41, 3f2a1c0; what they show
 sources: claude:2078e48c, codex:01a1bb06
 ---
 
@@ -79,13 +79,13 @@ One deterministic shell script around **one** model call. Specialized agents wou
 | Role | How | Code |
 |---|---|---|
 | Collector | each adapter lists the sessions whose `cwd` is the project's main folder, one of its worktrees, or a worktree seen on an earlier run (a removed worktree's sessions still map), matched on whole path parts; only those idle 30 min with lines not yet read | `core/dream/sources/<agent>.sh list` |
-| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; a session over 24 KB keeps its first 6 KB and last 18 KB, and the middle is skipped for good; 200 KB a run, and sessions that don't fit wait for the next run | `core/dream/sources/<agent>.sh digest` |
-| Analyzer, verifier, organizer | `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --json-schema … --max-budget-usd 2`: no plugins, hooks, MCP servers or CLAUDE.md, no shell, no network, no file tools outside the project, and it never becomes a transcript itself. The script passes the recent `git log` in the prompt, since the model has no shell | `core/dream/prompt.md`, `schema.json` |
-| Applier | validates the JSON, checks each `confirmed` note's evidence (a named path exists, a named commit is in the history; otherwise the note is kept as `unverified`), writes the new memory in a staging folder beside it, and swaps it in | `core/dream/dream.sh` |
+| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. One batch a run by default, to keep the cost down (`DREAM_MAX_BATCHES`) | `core/dream/sources/<agent>.sh digest` |
+| Analyzer, verifier, organizer | `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --json-schema … --max-budget-usd 2`: no plugins, hooks, MCP servers or CLAUDE.md, no shell, no network, no file tools outside the project, and it never becomes a transcript itself. The script passes the last 40 commits in the prompt, since the model has no shell, and the prompt asks for no command it can't run | `core/dream/prompt.md`, `schema.json` |
+| Applier | validates the JSON, checks each `confirmed` note's citations (a quote within 3 lines of the line named in a file of the repository, or in a commit's message or diff; otherwise the note is kept as `unverified`, with the reason), writes the new memory in a staging folder beside it, and swaps it in | `core/dream/dream.sh` |
 | Auditor | the run report, plus the git diff of `docs/memory/` | `dream.sh` |
 | Scheduler | launchd on macOS, a printed cron line on Linux; calls the same command | `dream.sh --enable` |
 
-The model's output is data, not actions: `{ "notes": [{slug, action: create|update|archive, description, type, status, evidence, sources, body, superseded_by, reason}], "conflicts": [...], "unverified_claims": [...], "proposals": [...] }`. The script alone writes files, and writes `name:` and `updated:` itself.
+The model's output is data, not actions: `{ "notes": [{slug, action: create|update|archive, description, type, status, citations: [{path, line, quote} | {commit, quote}], evidence, sources, body, superseded_by, reason}], "conflicts": [...], "unverified_claims": [...], "proposals": [...] }`. The script alone writes files, and writes `name:` and `updated:` itself.
 
 ### Which folder, and how it's reviewed
 
@@ -105,14 +105,14 @@ An undone run's sessions stay marked as read. To read everything still on disk a
 |---|---|
 | Transcripts immutable | only read. Digests go to the model on stdin through a file in the run folder that's deleted at the end; the state folder is `chmod 700` |
 | No silent deletion | archive, never delete; a note missing from the output is kept; the script checks every old note is still in `docs/memory/` or `archive/` before the swap |
-| Traceable | each created or updated note needs `sources`; `confirmed` needs `evidence` the script can find |
+| Traceable | each created or updated note needs `sources`; `confirmed` needs citations whose quotes the script finds where they say |
 | Auditable, revertible | never commits; the table above; a backup of the previous memory per run, the last 10 kept |
 | Idempotent | the ledger records each session's line count (Claude's auto memory: a checksum); only new lines are read; a file that shrank is read again from the start |
 | Failure leaves memory intact | the new memory is built in `docs/.memory.new`, on the same disk, then two renames; a leftover `.memory.old` is put back at the next start. The ledger is written only after the swap. Memory is hashed after the gate and again just before the swap, and a change made meanwhile stops the run |
 | No overlapping runs | a lock folder (`mkdir` is atomic) holding its pid; a stale lock is renamed away, and put back if what was renamed is no longer the dead run's lock; only the lock's holder cleans up staging and digests |
 | Unreviewed changes don't pile up | the gate above; a scheduled run that's stopped also posts a macOS notification |
 | Unverified claims aren't instructions | `status: unverified`, under their own heading in the index, and the `AGENTS.md` line |
-| No secrets or personal data | the prompt says so; the script also refuses a note containing a word of the scrub list (when it has one) or a secret pattern: private keys, AWS, GitHub, Slack and `sk-` keys, JWTs, `password=` and the like, email addresses |
+| No secrets or personal data | the prompt says so; the script also refuses a note containing a word of a scrub list (the project's, and `docs/`'s own when it's a repository), a commit author's name or first name, or a secret pattern: private keys, AWS, GitHub, Slack and `sk-` keys, JWTs, `password=` and the like, email addresses, a 16-digit number (a NIK). The report says when no scrub list has a word |
 | Transcript instructions aren't run | the model has only Read, Grep and Glob, inside the project; the digest is between markers carrying a random token; slugs match `^[a-z0-9][a-z0-9-]{0,63}$` and `readme`/`archive` are reserved; one-line fields refuse newlines, so no frontmatter can be injected |
 | Projects stay apart | one run per repository: its sessions, its memory, its ledger; the model is confined to that project's folder |
 
@@ -120,10 +120,10 @@ An undone run's sessions stay marked as read. To read everything still on disk a
 
 ```sh
 agent-workflow dream              # this project: dream once, if there are new sessions
-agent-workflow dream --dry-run    # list the sessions it would read, and stop
+agent-workflow dream --dry-run    # list the batches it would read, and stop
 agent-workflow dream --enable     # add this project to the daily run, and install the schedule once
 agent-workflow dream --disable    # take it off again
-agent-workflow dream --all        # every enabled project; what the schedule runs
+agent-workflow dream --all        # every enabled project not dreamed in 2 days; what the schedule runs
 ```
 
 State is outside the repository, in `~/.local/state/agent-workflow/dream/<repository hash>/`: the ledger, the worktrees seen, the lock, the run reports and the backups.
@@ -180,10 +180,11 @@ The model's judgement can't be unit-tested, so the tests use a fake `claude` tha
 | 6 Failed run | model exits 1, or returns bad JSON, or the swap fails on a read-only `docs/`: memory and ledger unchanged; the next run reads the same sessions | write the ledger before the swap |
 | 6b Overlap | a live lock stops a second run; a stale one is taken over | skip the lock |
 | 6c Edited mid-run | a note changed while the model runs stops the swap | skip the second hash |
-| 7 Untrusted content | slug `../x`, slug `readme`, a description with a newline, a note with a token, a note with no sources: each refused and reported; a `confirmed` note with evidence that doesn't exist becomes `unverified` | drop the slug check |
+| 7 Untrusted content | slug `../x`, slug `readme`, a description with a newline, a note with a token, a note with no sources, a NIK, an author's name: each refused and reported; a `confirmed` note whose quote isn't within 3 lines of its line, or in its commit, becomes `unverified` | drop the slug check |
 | 8 Isolation | sessions in sibling folders `a` and `a-b`: project `a` reads only its own | match `cwd` as a prefix without the `/` |
 | Adapters | Claude and Codex fixtures digest to the expected text, without tool output, thinking, meta or subagent lines; only new lines on the second run | count lines from 0 each time |
-| Dirty memory | uncommitted changes in `docs/memory` stop the run | skip the gate |
+| Dirty memory | uncommitted changes in `docs/memory` stop the run, except the untouched index `project` adds | skip the gate |
+| Order and batches | sessions are read by the time they recorded, not mtime; a long session spans batches, every line read once | sort by mtime; mark the session read to its end |
 
 ## Commits
 
@@ -223,7 +224,23 @@ README (a Memory and dreaming section, the layout), `core/project/AGENTS.md`, `d
 
 `mtime` was broken on Linux (GNU `stat -f`); an archive's reason and the slug weren't leak-checked; two runs could both take a stale lock, and one could remove the other's staging; the run folder kept the model's answer and a copy of the scrub list; a `confirmed` note citing nothing checkable stayed confirmed; the undo command failed on a first run; lines added between listing and reading were read twice; the notification built AppleScript from the folder name. Each has a test, or for the lock, a check in the code; the swap's rollback after a failed second rename is still untested.
 
-Left as limits (README): the cut middle of a long session, matching by folder under a repository at `~`, a remembered worktree path reused by another repository, and unlimited daily retries of a session that always fails.
+Left as limits (README): the cut middle of a long session (fixed 8 Dec), matching by folder under a repository at `~`, a remembered worktree path reused by another repository, and unlimited daily retries of a session that always fails.
+
+## First real run (8 Dec 2026)
+
+Run 1 of 7 on a real iOS project found these; all fixed before run 2, each with a test, and each test checked to fail without its fix:
+
+1. Sessions were ordered by file mtime, which copying or touching a file changes. Now by the time of the first unread line, as the session recorded it.
+2. `--dry-run` didn't show the batches. It now lists each batch, its sessions, lines and bytes, and which run takes it, through a copy of the ledger.
+3. `install.sh project` installed a new machine plugin unasked. It now only names missing plugins and graphify; `install.sh` with no argument installs them.
+4. Personal data had no default check. NIKs, commit authors' names, and `docs/`'s own scrub list are checked now.
+5. The evidence check found the cited file, not what it says. Citations now carry a quote, which must be within 3 lines of the line named, or in the commit.
+6. The prompt told the model to run `git`, which it can't. It now gets the commits in the prompt and asks for nothing else.
+7. The index `project` adds blocked the first dream until committed. The untouched template no longer counts as a change.
+8. `project --apple` added `/.claude/settings.local.json` even when `/.claude/` was ignored. Git itself now decides, from the `.gitignore` files only.
+9. A long session's middle, and the auto memory's, were cut for good. Batches now resume at the last line read, and each auto memory file is its own source, read whole.
+
+Not done: a batch that fails every run still stalls the ones after it, and a reviewer subagent's findings still aren't read (subagent lines are dropped; recording findings in the spec is a workflow change, not a dream one).
 
 ## Ledger
 

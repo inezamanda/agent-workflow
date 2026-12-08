@@ -71,7 +71,7 @@ Without the plugins, the principles and templates still work: delete the plugin 
 Experimental. Facts that are neither rules nor decisions (how something works, a tool's quirk, why a bug happened) are short notes in `docs/memory/`. Sessions load only its index. `agent-workflow dream` reads finished sessions, checks each claim against the code, and updates the notes. It never commits, and you review the diff.
 
 ```sh
-agent-workflow dream --dry-run    # list the sessions it would read
+agent-workflow dream --dry-run    # list the batches it would read
 agent-workflow dream              # dream once, in this project
 agent-workflow dream --enable     # join the daily run
 ```

@@ -2,7 +2,8 @@
 # Sets up Claude Code on this machine with this workflow. Safe to run again: each step is skipped when done.
 #
 #   install.sh                    the clone, ~/.claude/CLAUDE.md and AGENTS.md, the plugins and graphify
-#   install.sh project            the same, then the templates into the current folder
+#   install.sh project            the links, then the templates into the current folder; it names missing plugins
+#                                  and graphify, and only install.sh with no argument installs them
 #   install.sh project --apple    also the Apple coding guide and code smells, the Swift lint configs, hook and CI,
 #                                  swift-lsp, the Swift skills, three Instruments skills and the Xcode plugin
 #   install.sh dream [...]        keeps the project's memory up to date from finished sessions; --help for more
@@ -21,7 +22,7 @@ fail() {
 }
 
 usage() {
-    sed -n '3,9p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
+    sed -n '3,10p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'
 }
 
 # The clone this script runs from (through the agent-workflow link too), or ~/.agent-workflow when it was
@@ -77,7 +78,8 @@ link() {
     ln -s "$1" "$2" && say "linked $2" || fail "couldn't link $2"
 }
 
-# plugins <plugin@marketplace=owner/repo>...: installs each plugin that isn't installed yet.
+# plugins <plugin@marketplace=owner/repo>...: installs each plugin that isn't installed yet. With list_only=1, only
+# names them.
 plugins() {
     if ! command -v claude >/dev/null 2>&1; then
         skip "Claude Code isn't installed, so the plugins were skipped; install it and run agent-workflow again"
@@ -85,16 +87,19 @@ plugins() {
     fi
     installed="$(claude plugin list 2>/dev/null)"
     markets="$(claude plugin marketplace list 2>/dev/null)"
+    not_yet=""
     for entry in "$@"; do
         plugin="${entry%%=*}"
         source="${entry#*=}"
         case "$installed" in *"$plugin"*) continue ;; esac
+        [ "${list_only:-0}" = 1 ] && { not_yet="$not_yet $plugin"; continue; }
         case "$markets" in
             *"($source)"*) ;;
             *) claude plugin marketplace add "$source" >/dev/null || { fail "couldn't add the marketplace $source"; continue; } ;;
         esac
         claude plugin install "$plugin" >/dev/null && say "installed $plugin" || fail "couldn't install $plugin"
     done
+    [ -z "$not_yet" ] || skip "not installed:$not_yet; run agent-workflow with no argument to install them"
 }
 
 # xcode_plugin: Apple's Xcode plugin, for this project at local scope. It's installed by running a command the
@@ -176,12 +181,20 @@ machine() {
         *":$HOME/.local/bin:"*) ;;
         *) skip "add ~/.local/bin to your PATH to run agent-workflow by name" ;;
     esac
+    # project sets up a folder: it only names what the machine lacks, so a new plugin in this list never arrives
+    # unasked with a project's templates.
+    list_only=0 && [ "$mode" = project ] && list_only=1
     plugins \
         caveman@caveman=JuliusBrussee/caveman \
         ponytail@ponytail=DietrichGebert/ponytail \
         superpowers@claude-plugins-official=anthropics/claude-plugins-official \
         mattpocock-skills@claude-plugins-official=anthropics/claude-plugins-official
-    graphify_tool
+    if [ "$list_only" = 1 ]; then
+        command -v graphify >/dev/null 2>&1 || skip "graphify isn't installed; run agent-workflow with no argument to install it"
+    else
+        graphify_tool
+    fi
+    list_only=0
 }
 
 # copy <from, in the clone> <to, in this folder>: never over a file that's already there.
@@ -202,12 +215,18 @@ guard() {
 }
 
 # ignore <path> <why> [committed]: appends /<path> to .gitignore, unless it's ignored already. With committed, only
-# a line of .gitignore itself counts, not a local rule (.git/info/exclude, global excludes) that CI never sees.
+# the .gitignore files count, not a local rule (.git/info/exclude, global excludes) that CI never sees.
 ignore() {
     # check-ignore fails outside a repository, so the line itself is looked for too.
     grep -qxF "/$1" .gitignore 2>/dev/null && return
     if [ "${3:-}" = committed ]; then
-        grep -qxE "/?${1%/}/?" .gitignore 2>/dev/null && return
+        # Git decides, so /.claude/, .claude/* or a pattern further up count too: through an empty repository with
+        # no template and no excludes file, only this folder's .gitignore files have a say.
+        empty="$(mktemp -d "${TMPDIR:-/tmp}/agent-workflow.XXXXXX")" && git init -q --template= "$empty" 2>/dev/null &&
+            git --git-dir="$empty/.git" --work-tree=. -c core.excludesFile=/dev/null check-ignore -q --no-index "$1" 2>/dev/null
+        found=$?
+        rm -rf "$empty"
+        [ "$found" -eq 0 ] && return
     else
         git check-ignore -q --no-index "$1" 2>/dev/null && return
     fi

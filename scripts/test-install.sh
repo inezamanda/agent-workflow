@@ -176,6 +176,9 @@ check "dream sets nothing up" sh -c "[ ! -e '$HOME/.claude' ] && [ ! -s '$STATE/
 fresh five && mkdir -p "$work/p1" && cd "$work/p1" && git init -q || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project succeeds" [ $? -eq 0 ]
+check "project installs none of the machine's plugins" [ "$(count "plugin install")" -eq 0 ]
+check "project names the plugins that aren't installed" grep -q "not installed: caveman@caveman .*mattpocock-skills@claude-plugins-official; run agent-workflow with no argument" "$work/out"
+check "project doesn't install graphify, and says so" sh -c "! grep -q '^uv ' '$STATE/log' && grep -q \"graphify isn't installed\" '$work/out'"
 for f in AGENTS.md docs/principles.md CONTRIBUTING.md scripts/hooks/commit-msg scripts/hooks/pre-commit \
     scripts/hooks/checks.sh scripts/hooks/scrub.sh scripts/hooks/post-checkout .claude/agents/code-reviewer.md \
     .github/workflows/review.yml .github/pull_request_template.md \
@@ -491,5 +494,17 @@ check "project with an unknown option exits 2" [ $? -eq 2 ]
 cd "$src" && PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project in the workflow's own clone fails" [ $? -eq 1 ]
 check "project in the workflow's own clone adds nothing" [ ! -e "$src/CONTRIBUTING.md" ]
+
+fresh ign
+# A .gitignore that ignores .claude/ already, in any form git accepts, gets no settings.local.json line.
+for rule in '/.claude/' '.claude/*' '.claude'; do
+    d="$work/ign-$(printf '%s' "$rule" | tr -c 'a-z' _)" && mkdir -p "$d" && git -C "$d" init -q && printf '%s\n' "$rule" > "$d/.gitignore"
+    (cd "$d" && PATH="$fakes:$base" "$src/install.sh" project --apple > "$work/out" 2>&1)
+    check "project --apple adds no settings.local.json line under $rule" sh -c "! grep -q settings.local '$d/.gitignore'"
+done
+# Only a committed rule counts: one in .git/info/exclude, which CI never sees, still gets the line.
+d="$work/ign-local" && mkdir -p "$d" && git -C "$d" init -q && echo '/.claude/' >> "$d/.git/info/exclude"
+(cd "$d" && PATH="$fakes:$base" "$src/install.sh" project --apple > "$work/out" 2>&1)
+check "project --apple still ignores settings.local.json when only .git/info/exclude does" grep -qxF /.claude/settings.local.json "$d/.gitignore"
 
 [ "$failures" -eq 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }
