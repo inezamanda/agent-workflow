@@ -374,6 +374,7 @@ commit_all "$work/l"
 project r
 sed "s|$work/l\"|$work/r\"|" "$f" > "$CLAUDE_CONFIG_DIR/projects/fixtures/retain.jsonl"
 DREAM_RUN_CAP=250 DREAM_MAX_BATCHES=40 sh "$dream" "$work/r" > "$work/out" 2>&1
+check "run folders sort in run order, batch 10 after batch 9" sh -c "ls '$(state_of "$work/r")/runs' | sort | tail -n 1 | grep -qE -- '-0*'\$(cat '$(state_of "$work/r")/seq')'-0*'\$(ls '$(state_of "$work/r")/runs' | wc -l)'\$'"
 check "cleanup: a run of more than 10 batches keeps all its reports" sh -c "test \$(ls '$(state_of "$work/r")/runs' | wc -l) -ge 12"
 commit_all "$work/r"
 
