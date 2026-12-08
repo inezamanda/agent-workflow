@@ -559,9 +559,17 @@ Replaced on 29 Nov (decisions, 29 Nov): the plan below built two features twice 
 
 | Branch | Project | Writer tokens | Session tokens (`/cost`) | Tests written | Gaps reported (changed the spec) | Mutations caught | Writes outside tests | Maintainer: saved or cost work |
 |---|---|---|---|---|---|---|---|---|
-| 1 | | | | | ( ) | / | | |
+| 1 | Simpanin, `fix/vaultcore-open-task` | 611,253: 1.9% of all, 14% without cache reads (135,268 of 965,167); `subagent_tokens` 104,378 | 32,984,547, from the transcripts, not `/cost` | 4 | 1 (1) | 5 / 5 | none | not judged (see below) |
 | 2 | | | | | ( ) | / | | |
 | 3 | | | | | ( ) | / | | |
+
+Branch 1, recorded on 8 Dec from the 30 Nov transcripts (planning `a25e4618`, build `31c715a6`, and their subagents), counting each API message once:
+- **Tokens:** `subagent_tokens` turned out to be the size of the writer's last message, not its total, so the writer's tokens are the usage of all its messages, counted like the session's. `/cost` was gone, so the session total is summed from the transcripts, the writer's included. Cache reads are 97% of the total and grow with the main session's length, so the 30% cap is judged without them (14%); 3d-1 and 3d-2 are measured the same way.
+- **Gaps:** one, the quarantine test (spec edge 6), which the spec didn't name; the maintainer named it (`anOpenAfterAQuarantineStartsANewVault`), and it isn't counted as the writer's. The writer also proposed the helper `openSignalingArrival(_:)` outside the spec, which was kept.
+- **Mutations:** each of the spec's five mutations for the four writer tests, applied by hand in a throwaway worktree off `db93804`, failed its test; all four pass unmutated. They ran on the tests as committed, after the branch review wrapped three of them in a time limit; on 30 Nov the first version already caught both "clear" mutations and "join removed".
+- **Writes outside tests:** none. The writer wrote only `InterleavingTests.swift` and `HoldingExecutor.swift` in the test folder, and opened nothing in `Sources/`.
+- **Weaker evidence than a protocol run:** the writer got a long, detailed prompt, not just the spec's path and commit number, and the spike already held one of its tests and the holding executor.
+- **Saved or cost work: not judged** (maintainer, 8 Dec): the writer ran in the background, and the maintainer didn't notice it, so this check is decided on 3d-1 and 3d-2. On those branches, the session says when it starts the writer and what it returned.
 
 ## Ledger
 
