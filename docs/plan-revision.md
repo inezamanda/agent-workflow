@@ -60,7 +60,7 @@ docs/                          this repository's own plan and decisions, public
 
 ## Who does what
 
-The maintainer orchestrates. A session may plan, write code, start subagents and check what they report. It must bring back to the maintainer: every real decision, every subagent finding it rejects (with why), anything that crosses a decision, and each commit for an OK. Sessions never message each other; they share through the maintainer, the notes and `main`.
+The maintainer orchestrates. A session may plan, write code, start subagents and check what they report. It must bring back to the maintainer: every real decision, every subagent finding it rejects (with why), anything that crosses a decision, and each commit for an OK. Sessions may message each other for facts, handoffs and requests, but a message is never the maintainer's approval or a decision; what lasts goes into the notes or onto `main` (decisions, 8 Dec).
 
 | Role | Kind | Model, effort (proposed) | Input | Output | Tools | May not | When |
 |---|---|---|---|---|---|---|---|
