@@ -82,9 +82,9 @@ agent-workflow dream --enable     # this project joins the daily run
 agent-workflow dream --disable
 ```
 
-On macOS, `--enable` installs a launchd job, once, that runs `dream --all` at 13:00. If the Mac is asleep then, it runs when the Mac wakes. A run that's blocked or fails posts a notification. On Linux it prints a crontab line to add. Overlapping runs can't happen: each project has a lock.
+On macOS, `--enable` installs a launchd job, once, that runs `dream --all` daily at 13:00, and each project dreams every 2 days (`DREAM_EVERY_DAYS`), counted from its last model call, so a day the Mac sleeps through is caught up the next. If the Mac is asleep at 13:00, it runs when the Mac wakes. A manual `agent-workflow dream` doesn't wait. A run that's blocked or fails posts a notification. On Linux it prints a crontab line to add. Overlapping runs can't happen: each project has a lock.
 
-Settings, all optional: `DREAM_MODEL` (default `sonnet`), `DREAM_BUDGET_USD` (2, for each batch), `DREAM_RUN_CAP` (200000 bytes of digest a batch), `DREAM_MAX_BATCHES` (3 a run), `DREAM_IDLE_MINUTES` (30), `DREAM_HOUR` (13).
+Settings, all optional: `DREAM_MODEL` (default `sonnet`), `DREAM_BUDGET_USD` (2, for each batch), `DREAM_RUN_CAP` (200000 bytes of digest a batch), `DREAM_MAX_BATCHES` (1 a run; each batch is one model call), `DREAM_IDLE_MINUTES` (30), `DREAM_HOUR` (13), `DREAM_EVERY_DAYS` (2).
 
 ### Supported agents
 

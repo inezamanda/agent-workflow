@@ -380,6 +380,22 @@ check "7 an edited index still is" test "$(calls)" -eq "$n"
 
 check "6 the prompt asks for no command the model can't run" sh -c "! grep -qE 'git (log|show|diff|grep)' '$root/core/dream/prompt.md'"
 
+# The schedule dreams a project every DREAM_EVERY_DAYS days, counted from its last model call.
+claude_session o2 "$work/o" "a day later"
+printf '%s\n' "$work/o" > "$DREAM_REGISTRY"
+n="$(calls)" && touch -t "$(date -d '-1 day' +%Y%m%d%H%M 2>/dev/null || date -v-1d +%Y%m%d%H%M)" "$(state_of "$work/o")/last-call"
+sh "$dream" --all > "$work/out" 2>&1
+check "schedule: a project dreamed a day ago waits" sh -c "test $(calls) -eq $n && grep -q 'dreams every 2 days' '$work/out'"
+sh "$dream" "$work/o" > "$work/out" 2>&1
+check "schedule: a manual run doesn't wait" test "$(calls)" -eq $((n + 1))
+commit_all "$work/o"
+claude_session o3 "$work/o" "two days later"
+n="$(calls)" && touch -t "$(date -d '-2 days' +%Y%m%d%H%M 2>/dev/null || date -v-2d +%Y%m%d%H%M)" "$(state_of "$work/o")/last-call"
+sh "$dream" --all > "$work/out" 2>&1
+check "schedule: a project dreamed two days ago dreams" test "$(calls)" -eq $((n + 1))
+commit_all "$work/o"
+: > "$DREAM_REGISTRY"
+
 # --all and --enable.
 DREAM_HOUR=3 HOME="$work/home" sh "$dream" --enable "$work/priv" > "$work/out" 2>&1
 check "--enable loads the schedule through launchctl, on macOS" sh -c "test \"\$(uname)\" != Darwin || grep -q bootstrap '$FAKE/launchctl'"

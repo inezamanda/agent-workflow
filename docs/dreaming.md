@@ -79,7 +79,7 @@ One deterministic shell script around **one** model call. Specialized agents wou
 | Role | How | Code |
 |---|---|---|
 | Collector | each adapter lists the sessions whose `cwd` is the project's main folder, one of its worktrees, or a worktree seen on an earlier run (a removed worktree's sessions still map), matched on whole path parts; only those idle 30 min with lines not yet read | `core/dream/sources/<agent>.sh list` |
-| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. Up to 3 batches a run (`DREAM_MAX_BATCHES`) | `core/dream/sources/<agent>.sh digest` |
+| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. One batch a run by default, to keep the cost down (`DREAM_MAX_BATCHES`) | `core/dream/sources/<agent>.sh digest` |
 | Analyzer, verifier, organizer | `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --json-schema … --max-budget-usd 2`: no plugins, hooks, MCP servers or CLAUDE.md, no shell, no network, no file tools outside the project, and it never becomes a transcript itself. The script passes the last 40 commits in the prompt, since the model has no shell, and the prompt asks for no command it can't run | `core/dream/prompt.md`, `schema.json` |
 | Applier | validates the JSON, checks each `confirmed` note's citations (a quote within 3 lines of the line named in a file of the repository, or in a commit's message or diff; otherwise the note is kept as `unverified`, with the reason), writes the new memory in a staging folder beside it, and swaps it in | `core/dream/dream.sh` |
 | Auditor | the run report, plus the git diff of `docs/memory/` | `dream.sh` |
@@ -123,7 +123,7 @@ agent-workflow dream              # this project: dream once, if there are new s
 agent-workflow dream --dry-run    # list the batches it would read, and stop
 agent-workflow dream --enable     # add this project to the daily run, and install the schedule once
 agent-workflow dream --disable    # take it off again
-agent-workflow dream --all        # every enabled project; what the schedule runs
+agent-workflow dream --all        # every enabled project not dreamed in 2 days; what the schedule runs
 ```
 
 State is outside the repository, in `~/.local/state/agent-workflow/dream/<repository hash>/`: the ledger, the worktrees seen, the lock, the run reports and the backups.

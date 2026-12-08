@@ -5,7 +5,7 @@
 #   dream.sh --dry-run [dir]    list the sessions it would read, batch by batch, and stop
 #   dream.sh --enable [dir]     add the project to the daily run, and install the schedule once
 #   dream.sh --disable [dir]    take it off again
-#   dream.sh --all              every enabled project; what the schedule runs
+#   dream.sh --all              every enabled project not dreamed in DREAM_EVERY_DAYS; what the schedule runs
 #
 # One model call per batch returns JSON; this script alone writes the notes, in a staging folder that replaces the
 # memory only after every check passes. It never commits: review with git diff. docs/dreaming.md has the design.
@@ -16,7 +16,8 @@ registry="${DREAM_REGISTRY:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-workflow/dre
 model="${DREAM_MODEL:-sonnet}"
 idle_minutes="${DREAM_IDLE_MINUTES:-30}"
 budget="${DREAM_BUDGET_USD:-2}"
-run_cap="${DREAM_RUN_CAP:-200000}" max_batches="${DREAM_MAX_BATCHES:-3}" keep_backups=10
+run_cap="${DREAM_RUN_CAP:-200000}" max_batches="${DREAM_MAX_BATCHES:-1}" keep_backups=10
+every_days="${DREAM_EVERY_DAYS:-2}"
 tab="$(printf '\t')"
 
 say() { printf 'dream: %s\n' "$*"; }
@@ -336,6 +337,15 @@ dream() {
     find_memory
     take_lock || { say "another run for $root is still going; skipped"; return 0; }
     recover
+    # The schedule fires daily, so a Mac asleep at the hour still catches up the next day, but a project dreams only
+    # every_days. Two hours' slack, so a run at 13:05 doesn't push the next one to 13:00 two days later by a day.
+    if [ "${scheduled:-0}" = 1 ] && [ -f "$state/last-call" ]; then
+        age=$(($(date +%s) - $(mtime "$state/last-call")))
+        if [ "$age" -lt $((every_days * 86400 - 7200)) ]; then
+            say "dreamed $((age / 3600)) hours ago; the schedule dreams every $every_days days"
+            return 0
+        fi
+    fi
     pending="$state/pending.$$"
     collect > "$pending"
     if [ ! -s "$pending" ]; then
@@ -431,6 +441,8 @@ run_batch() {
     fi
 
     out="$run/output.json"
+    # What the schedule counts from: a model call, the only part that costs.
+    touch "$state/last-call"
     say "batch $batch: reading $(wc -l < "$run/sessions.tsv" | tr -d ' ') session(s) with $model"
     (cd "$root" && claude -p --model "$model" --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob \
         --permission-mode dontAsk --no-session-persistence --output-format json --max-budget-usd "$budget" \
@@ -646,7 +658,7 @@ case "${1:-}" in
     --dry-run) dry_run=1 && dream "${2:-.}" ;;
     --enable) enable "${2:-.}" ;;
     --disable) disable "${2:-.}" ;;
-    --all) DREAM_NOTIFY=1 dream_all ;;
+    --all) scheduled=1 DREAM_NOTIFY=1 dream_all ;;
     -h | --help) sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' ;;
     -*) sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' >&2 && exit 2 ;;
     *) dream "${1:-.}" ;;
