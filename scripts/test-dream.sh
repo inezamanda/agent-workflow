@@ -160,8 +160,9 @@ check "a backup of the memory before the run is kept" sh -c "grep -rq 'The app s
 commit_all "$work/a"
 
 # Archive, and a note missing from the answer stays.
-cp "$note" "$work/a/docs/memory/storage-old.md" && sed -i.bak 's/^name: .*/name: storage-old/' "$work/a/docs/memory/storage-old.md" &&
-    rm "$work/a/docs/memory/storage-old.md.bak" && commit_all "$work/a"
+claude_session s2b "$work/a" "an older duplicate"
+answer '{"notes":[{"slug":"storage-old","action":"create","reason":"r","description":"Notes are in SQLite","type":"architecture","status":"unverified","sources":["claude:s2b"],"body":"SQLite."}],"conflicts":[],"unverified_claims":[],"proposals":[]}'
+sh "$dream" "$work/a" > "$work/out" 2>&1 && commit_all "$work/a"
 claude_session s3 "$work/a" "duplicate"
 answer '{"notes":[{"slug":"storage-old","action":"archive","reason":"same as storage-sqlite","superseded_by":"storage-sqlite"}],"conflicts":[],"unverified_claims":[],"proposals":[]}'
 sh "$dream" "$work/a" > "$work/out" 2>&1
@@ -320,6 +321,20 @@ claude_session p3 "$work/priv" "third"
 sh "$dream" "$work/priv" > "$work/out" 2>&1
 check "a leftover beside the memory is filed away, the memory kept" sh -c "test ! -e '$work/priv/docs/.memory.old' && test -f '$work/priv/docs/memory/private-fact.md' && grep -rq stale '$(state_of "$work/priv")/backups'"
 
+# A note someone edited is theirs: an update or archive is proposed in the report, and the note left alone.
+claude_session s9 "$work/a" "edits"
+printf '\nA line I added by hand.\n' >> "$note" && commit_all "$work/a"
+answer '{"notes":[{"slug":"storage-sqlite","action":"update","reason":"a newer fact","description":"Notes are in Postgres","type":"architecture","status":"unverified","sources":["claude:s9"],"body":"PROPOSED BODY"},
+ {"slug":"near","action":"update","reason":"still mine","description":"d2","type":"gotcha","status":"unverified","sources":["claude:s9"],"body":"rewritten by the dream"}],"conflicts":[],"unverified_claims":[],"proposals":[]}'
+sh "$dream" "$work/a" > "$work/out" 2>&1
+report="$(ls -d "$(state_of "$work/a")"/runs/* | sort | tail -n 1)/report.md"
+check "edited: a note edited by hand isn't rewritten" sh -c "grep -q 'A line I added by hand.' '$note' && ! grep -q 'PROPOSED BODY' '$note'"
+check "edited: the change is proposed in the report, with its body" sh -c "grep -q '^- storage-sqlite: update, a newer fact' '$report' && grep -q 'PROPOSED BODY' '$report'"
+check "edited: the index marks the note edited by hand, and only that one" sh -c "grep -q 'storage-sqlite.md.*(maintained by hand)' '$work/a/docs/memory/README.md' && ! grep -q 'near.md.*(maintained by hand)' '$work/a/docs/memory/README.md'"
+check "edited: a note only the dream wrote is still updated" grep -q 'rewritten by the dream' "$work/a/docs/memory/near.md"
+check "edited: a note the dream wrote twice in one batch is still its own" sh -c "grep -q 'near' '$(state_of "$work/a")/written.tsv'"
+commit_all "$work/a"
+
 # 1 Order: by the time the sessions recorded, not the files' mtime.
 project o
 claude_session o-late "$work/o" "the later session" 2026-11-02T09:00:00.000Z
@@ -355,6 +370,13 @@ check "9 every line is read once, in order, across the batches" sh -c "grep -o '
 check "9 the whole session is read in the end" grep -q '^claude	long	30$' "$(state_of "$work/l")/ledger.tsv"
 commit_all "$work/l"
 
+# Cleanup keeps the last 10 runs, each with all its batches, not the last 10 batches.
+project r
+sed "s|$work/l\"|$work/r\"|" "$f" > "$CLAUDE_CONFIG_DIR/projects/fixtures/retain.jsonl"
+DREAM_RUN_CAP=250 DREAM_MAX_BATCHES=40 sh "$dream" "$work/r" > "$work/out" 2>&1
+check "cleanup: a run of more than 10 batches keeps all its reports" sh -c "test \$(ls '$(state_of "$work/r")/runs' | wc -l) -ge 12"
+commit_all "$work/r"
+
 # 4 Personal data: NIKs, the commit authors' names, and docs/'s own scrub list.
 project n && git -C "$work/n/docs" init -q && echo Kalimaya > "$(git -C "$work/n/docs" rev-parse --git-path info/scrub-words | sed "s|^|$work/n/docs/|")"
 git -C "$work/n/docs" config user.name t && git -C "$work/n/docs" config user.email t@t
@@ -368,6 +390,7 @@ check "4 a commit author's first name is refused" test ! -e "$work/n/docs/memory
 check "4 a word of docs/'s own scrub list is refused" test ! -e "$work/n/docs/memory/scrubbed.md"
 check "4 a longer number isn't a NIK, and a name inside a word isn't a name" test -f "$work/n/docs/memory/ok.md"
 check "auto-commit: in docs/'s own repository, the run's notes are committed" sh -c "test -z \"\$(git -C '$work/n/docs' status --porcelain -- memory)\" && git -C '$work/n/docs' log -1 --format=%s | grep -qx 'docs: update the memory from finished sessions' && grep -q 'committed the notes' '$work/out'"
+check "auto-commit: the commit's author is the dream" sh -c "git -C '$work/n/docs' log -1 --format=%an | grep -qx 'agent-workflow dream'"
 check "auto-commit: a session's personal data refused is in no commit" sh -c "! git -C '$work/n/docs' log -p | grep -q 3174012345678901"
 check "auto-commit: memory inside the project's repository is left for review" sh -c "git -C '$work/a' log --format=%s | grep -vq 'update the memory'"
 check "4 the report says when no scrub list exists" sh -c "grep -rq 'No scrub-words list' '$(state_of "$work/a")/runs' && ! grep -rq 'No scrub-words list' '$(state_of "$work/n")/runs'"

@@ -73,7 +73,7 @@ git clean -fd docs/memory; git restore docs/memory
 
 The next run won't start until you've committed or undone the last one. Where `docs/` is a repository of its own, run the git commands inside `docs/`. Where `docs/` is git-ignored and isn't a repository, there's no diff to review; the report names the backup that holds the memory from before the run.
 
-Each run's report, the ledger of sessions already read and the last 10 backups are in `~/.local/state/agent-workflow/dream/`. An undone run's sessions stay marked as read. To read everything still on disk again, delete the project's `ledger.tsv` there.
+Each batch's report, the ledger of sessions already read and the backups are in `~/.local/state/agent-workflow/dream/`, for the last 10 runs, every batch of each. A note you edit is yours from then on: dream leaves it as it is and puts the change it would have made in the report, under "Proposed changes to notes someone edited". To hand a note back, delete it, and dream writes it afresh when a session brings it up. The index marks such notes "(maintained by hand)", and dream's own commits have "agent-workflow dream" as their author, so `git log` shows which changes are yours. An undone run's sessions stay marked as read. To read everything still on disk again, delete the project's `ledger.tsv` there.
 
 ### The daily run
 

@@ -106,7 +106,8 @@ An undone run's sessions stay marked as read. To read everything still on disk a
 | Transcripts immutable | only read. Digests go to the model on stdin through a file in the run folder that's deleted at the end; the state folder is `chmod 700` |
 | No silent deletion | archive, never delete; a note missing from the output is kept; the script checks every old note is still in `docs/memory/` or `archive/` before the swap |
 | Traceable | each created or updated note needs `sources`; `confirmed` needs citations whose quotes the script finds where they say |
-| Auditable, revertible | one commit a run when `docs/` is its own repository (`DREAM_AUTO_COMMIT=0` turns it off), a revert away; otherwise never commits; the table above; a backup of the previous memory per run, the last 10 kept |
+| Auditable, revertible | one commit a run when `docs/` is its own repository (`DREAM_AUTO_COMMIT=0` turns it off), a revert away; otherwise never commits; the table above; a backup of the memory before each batch, for the last 10 runs |
+| Hand edits win | `written.tsv` keeps the checksum of each note as the dream last wrote it; a note that differs, edited by hand or written before this check, is never updated or archived, and the change goes in the report as a proposal |
 | Idempotent | the ledger records each session's line count (Claude's auto memory: a checksum); only new lines are read; a file that shrank is read again from the start |
 | Failure leaves memory intact | the new memory is built in `docs/.memory.new`, on the same disk, then two renames; a leftover `.memory.old` is put back at the next start. The ledger is written only after the swap. Memory is hashed after the gate and again just before the swap, and a change made meanwhile stops the run |
 | No overlapping runs | a lock folder (`mkdir` is atomic) holding its pid; a stale lock is renamed away, and put back if what was renamed is no longer the dead run's lock; only the lock's holder cleans up staging and digests |
@@ -242,7 +243,9 @@ Run 1 of 7 on a real iOS project found these; all fixed before run 2, each with 
 
 Afterwards, from the maintainer's answers: the schedule dreams every 2 days, up to 2 batches a run; and in a `docs/` repository the run commits its own notes, since a review that waits stops the schedule (chosen 8 Dec). `claude -p` draws on Pro's separate automation credit, not the plan's limits.
 
-Not done: a hand-edited note isn't protected from an `update`; a batch that fails every run still stalls the ones after it, and a reviewer subagent's findings still aren't read (subagent lines are dropped; recording findings in the spec is a workflow change, not a dream one).
+The backlog run (19 batches) then showed two more: cleanup kept the last 10 batches, not runs, and lost the reports of batches 1 to 9; and a note the maintainer had edited was rewritten three times. Both fixed, with tests.
+
+Not done: a batch that fails every run still stalls the ones after it, and a reviewer subagent's findings still aren't read (subagent lines are dropped; recording findings in the spec is a workflow change, not a dream one).
 
 ## Ledger
 
