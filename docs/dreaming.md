@@ -229,6 +229,9 @@ Left as limits (README): the cut middle of a long session, matching by folder un
 
 | # | Commit | Hash | Maintainer's notes |
 |---|---|---|---|
-| | | | |
+| 1 | `feat: add transcript sources for Claude Code and Codex` | 6260b2b | Subject without the planned `(dream)` scope |
+| 2 | `feat: add agent-workflow dream to keep project memory accurate` | bd8c854 | Subject differs from the plan's `feat(dream): add the dream command` |
+| 3 | `feat: add the dream subcommand and each project's memory index` | c27f281 | Subject differs from the plan's `feat(install): …` |
+| 4 | `docs: explain memory and dreaming` | 809b364 | As planned |
 
-Next: the branch review, then commit 1 on the maintainer's OK. Built in one session, not yet split into the commits above.
+Branch review done (above), then split into the four commits. Merged as PR #9 (c9eba16) on 2 Dec. Nothing left on this spec.
