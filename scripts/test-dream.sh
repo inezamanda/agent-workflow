@@ -248,15 +248,19 @@ claude_session s8 "$work/a" "citations"
 cite() { # cite <slug> <citations JSON>: a confirmed note
     printf '{"slug":"%s","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"e","citations":%s,"sources":["claude:s8"],"body":"b"}' "$1" "$2"
 }
+# Kept out of the "$(cite ...)" below: macOS's sh is bash 3.2, which brace-expands {"commit":...,"quote":...} there.
+commit_ok="[{\"commit\":\"$first\",\"quote\":\"add the app script\"}]"
+commit_diff="[{\"commit\":\"$first\",\"quote\":\"timeout_seconds=30\"}]"
+commit_wrong="[{\"commit\":\"$first\",\"quote\":\"migrate to postgres\"}]"
 answer "{\"notes\":[
  $(cite near '[{"path":"app.sh","line":3,"quote":"store=sqlite"}]'),
  $(cite far '[{"path":"app.sh","line":5,"quote":"store=sqlite"}]'),
  $(cite invented '[{"path":"app.sh","line":1,"quote":"store=postgres"}]'),
  $(cite short '[{"path":"app.sh","line":3,"quote":"retries"}]'),
  $(cite outside '[{"path":"../a/app.sh","line":1,"quote":"store=sqlite"}]'),
- $(cite commit-ok "[{\"commit\":\"$first\",\"quote\":\"add the app script\"}]"),
- $(cite commit-diff "[{\"commit\":\"$first\",\"quote\":\"timeout_seconds=30\"}]"),
- $(cite commit-wrong "[{\"commit\":\"$first\",\"quote\":\"migrate to postgres\"}]"),
+ $(cite commit-ok "$commit_ok"),
+ $(cite commit-diff "$commit_diff"),
+ $(cite commit-wrong "$commit_wrong"),
  $(cite one-bad '[{"path":"app.sh","line":1,"quote":"store=sqlite"},{"path":"app.sh","line":1,"quote":"made up text here"}]')
 ],\"conflicts\":[],\"unverified_claims\":[],\"proposals\":[]}"
 sh "$dream" "$work/a" > "$work/out" 2>&1
@@ -374,7 +378,7 @@ commit_all "$work/l"
 project r
 sed "s|$work/l\"|$work/r\"|" "$f" > "$CLAUDE_CONFIG_DIR/projects/fixtures/retain.jsonl"
 DREAM_RUN_CAP=250 DREAM_MAX_BATCHES=40 sh "$dream" "$work/r" > "$work/out" 2>&1
-check "run folders sort in run order, batch 10 after batch 9" sh -c "ls '$(state_of "$work/r")/runs' | sort | tail -n 1 | grep -qE -- '-0*'\$(cat '$(state_of "$work/r")/seq')'-0*'\$(ls '$(state_of "$work/r")/runs' | wc -l)'\$'"
+check "run folders sort in run order, batch 10 after batch 9" sh -c "ls '$(state_of "$work/r")/runs' | sort | tail -n 1 | grep -qE -- '-0*'\$(cat '$(state_of "$work/r")/seq')'-0*'\$(ls '$(state_of "$work/r")/runs' | wc -l | tr -d ' ')'\$'"
 check "cleanup: a run of more than 10 batches keeps all its reports" sh -c "test \$(ls '$(state_of "$work/r")/runs' | wc -l) -ge 12"
 commit_all "$work/r"
 
