@@ -533,15 +533,18 @@ apply() {
     while [ "$i" -lt "$n" ]; do
         slug="$(field "$i" .slug)" action="$(field "$i" .action)" why="$(field "$i" .reason)"
         no="$(refusal "$i")"
+        # A refused note is named by its slug, unless the slug itself looks like a secret: the report is kept.
+        printf '%s\n' "$slug" > "$run/check"
+        named="$slug" && { [ -z "$slug" ] || leaks "$run/check"; } && named="note $i"
         if [ -n "$no" ]; then
-            printf '%s: %s\n' "${slug:-note $i}" "$no" >> "$run/refused"
+            printf '%s: %s\n' "$named" "$no" >> "$run/refused"
             i=$((i + 1)) && continue
         fi
         # Every field that reaches a file, the archive's reason and the slug included.
         jq -r --argjson i "$i" '.notes[$i] | [.slug, .description, .evidence, .body, .reason, .superseded_by]
             + [(.citations // [])[] | .path, .commit] | map(. // "" | tostring) | join("\n")' "$out" > "$run/check"
         if leaks "$run/check"; then
-            printf '%s: it looks like it holds a secret or personal data\n' "$slug" >> "$run/refused"
+            printf '%s: it looks like it holds a secret or personal data\n' "$named" >> "$run/refused"
             i=$((i + 1)) && continue
         fi
         file="$staging/$slug.md"

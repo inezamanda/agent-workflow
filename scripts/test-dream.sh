@@ -261,7 +261,9 @@ jq '.notes += [{"slug":"leaky","action":"archive","reason":"old, key was sk-abcd
     {"slug":"vague","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"I checked it","sources":["claude:s6"],"body":"b"},
     {"slug":"new-fact","action":"update","reason":"more","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6"],"body":"b"},
     {"slug":"counted","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6","claude:s6","claude-memory:MEMORY.md"],"body":"b"},
-    {"slug":"memory-only","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude-memory:MEMORY.md"],"body":"b"}]
+    {"slug":"memory-only","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude-memory:MEMORY.md"],"body":"b"},
+    {"slug":"sk-abcdefghijklmnopqrstu","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6"],"body":"b"},
+    {"slug":"../ghp_abcdefghijklmnopqrstuvwxyz0123456789","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6"],"body":"b"}]
     | .unverified_claims = ["the build failed with token=abcdef123456", "a claim with nothing secret"]
     | .conflicts = ["the log showed AKIAABCDEFGHIJKLMNOP"] | .proposals = ["mail someone@example.com"]' \
     "$FAKE/out.json" > "$FAKE/out2.json" && mv "$FAKE/out2.json" "$FAKE/out.json"
@@ -282,6 +284,7 @@ check "report: withholds a claim, conflict or proposal that looks like a secret"
 check "report: counts the sessions behind each created and updated note" sh -c "grep -qx -- '- new-fact (2 sessions): more' '$report' && grep -qx -- '- vague (1 session): r' '$report'"
 check "report: counts a repeated source once and no auto memory file" grep -qx -- '- counted (1 session): r' "$report"
 check "report: a note backed by no session shows no count" grep -qx -- '- memory-only: r' "$report"
+check "report: a refused note whose slug looks like a secret is named by number" sh -c "! grep -qE 'sk-abcdefghijklmnopqrstu|ghp_abcdefghijklmnopqrstuvwxyz0123456789' '$report' && test \$(grep -c '^- note [0-9]*: ' '$report') -eq 2"
 check "7 unverified notes are listed apart in the index" sh -c "sed -n '/^## Unverified/,\$p' '$work/a/docs/memory/README.md' | grep -q made-up"
 check "runs in the same second leave nothing behind in docs/" sh -c "test -z \"\$(ls -A '$work/a/docs' | grep -v -x -e memory -e .keep)\""
 commit_all "$work/a"
