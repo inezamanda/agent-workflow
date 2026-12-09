@@ -617,6 +617,17 @@ mark_read() {
         LC_ALL=C sort > "$ledger.new" && mv "$ledger.new" "$ledger"
 }
 
+# withheld <file> <list>: the model's list, one item a line, with each item leaks() matches withheld. While
+# explaining why it kept nothing, the model can quote a secret from a session, more so now that failed commands'
+# output reaches it; the report is kept, so its lists get the same check as a note.
+withheld() {
+    jq -r "$2[] | gsub(\"[\\r\\n]+\"; \" \")" "$out" | while IFS= read -r item; do
+        printf '%s\n' "$item" > "$1.one"
+        if leaks "$1.one"; then echo "[withheld: looked like a secret or personal data]"; else printf '%s\n' "$item"; fi
+    done > "$1"
+    rm -f "$1.one"
+}
+
 report() {
     r="$run/report.md"
     {
@@ -635,9 +646,9 @@ report() {
         list_section "Refused" "$run/refused"
         list_section "Proposed changes to notes someone edited, left as they are" "$run/proposed"
         [ -s "$run/proposed.md" ] && cat "$run/proposed.md"
-        jq -r '.unverified_claims[]' "$out" > "$run/claims" && list_section "Claims not kept, or not verified" "$run/claims"
-        jq -r '.conflicts[]' "$out" > "$run/conflicts" && list_section "Conflicts for the maintainer" "$run/conflicts"
-        jq -r '.proposals[]' "$out" > "$run/proposals" && list_section "Proposals for the principles or decisions" "$run/proposals"
+        withheld "$run/claims" '.unverified_claims' && list_section "Claims not kept, or not verified" "$run/claims"
+        withheld "$run/conflicts" '.conflicts' && list_section "Conflicts for the maintainer" "$run/conflicts"
+        withheld "$run/proposals" '.proposals' && list_section "Proposals for the principles or decisions" "$run/proposals"
         printf '\n## Review\n\n'
         if [ -n "$gitdir" ]; then
             printf 'git -C %s diff -- %s\nUndo: git -C %s clean -fd -- %s; git -C %s restore -- %s\n' \

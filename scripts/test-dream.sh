@@ -93,6 +93,40 @@ sh "$root/core/dream/sources/claude.sh" list "$work/a" > "$work/list"
 check "claude: lists s1 with its line count" sh -c "grep -q '^claude	s1	.*	8	' '$work/list'"
 check "claude: never lists a sibling folder's session (a, not a-b)" lacks "$work/list" "s2"
 
+# Failed commands: their own fixture, in a folder no project lists, so the sessions above keep their line counts.
+pad() { jq -rn --argjson n "$1" '[range($n)] | map("x") | join("")'; }
+jq -cn --arg cwd "$work/failures" --arg long "Exit code 65
+HEAD-MARK $(pad 2000) END-MARK ** TEST FAILED **" --arg oneline "Exit code 1 ONELINE-HEAD $(pad 400) ONELINE-END" '
+    def result($c; $e): {type: "user", cwd: $cwd, message: {content: [{type: "tool_result", content: $c} + $e]}};
+    {type: "assistant", cwd: $cwd, message: {content: [{type: "tool_use", name: "Bash", input: {command: "xcodebuild test"}}]}},
+    result($long; {is_error: true}),
+    result($oneline; {is_error: true}),
+    result("Exit code 2\nshort failure"; {is_error: true}),
+    result("The user doesn'"'"'t want to proceed with this tool use. HARNESS-MARK"; {is_error: true}),
+    result("<tool_use_error>File has not been read yet. HARNESS2-MARK</tool_use_error>"; {is_error: true}),
+    result("Exit code 0\nOK-MARK"; {}),
+    result("Exit code 0\nOK2-MARK"; {is_error: false}),
+    result([{type: "text", text: "Exit code 3\nARRAY-MARK"}]; {is_error: true}),
+    (result("Exit code 4\nSIDECHAIN-MARK"; {is_error: true}) + {isSidechain: true}),
+    result("Exit code 5"; {is_error: true}),
+    result(["Exit code 9 MALFORMED-MARK"]; {is_error: true})' > "$CLAUDE_CONFIG_DIR/projects/fixtures/failures.jsonl"
+sh "$root/core/dream/sources/claude.sh" digest "$CLAUDE_CONFIG_DIR/projects/fixtures/failures.jsonl" 0 > "$work/records"
+texts < "$work/records" > "$digest"
+record() { jq -e --arg t "$1" 'select(.[1] == $t)' "$work/records" | grep -q .; }
+check "claude: keeps a failed command's exit line and the end of its output" sh -c "grep -qx 'ERROR: Exit code 65' '$digest' && grep -q 'END-MARK \*\* TEST FAILED \*\*' '$digest' && ! grep -q 'HEAD-MARK' '$digest'"
+check "claude: caps a failure with no newline" sh -c "grep -q 'ONELINE-END' '$digest' && ! grep -q 'ONELINE-HEAD' '$digest'"
+check "claude: keeps only the last 300 characters of a long failure" sh -c "jq -e 'select(.[0] == 2) | .[1] | length <= 330' '$work/records' | grep -q true"
+check "claude: drops a successful result that starts with Exit code" sh -c "! grep -qE 'OK-MARK|OK2-MARK' '$digest'"
+check "claude: drops harness errors and rejections" sh -c "! grep -qE 'HARNESS-MARK|HARNESS2-MARK' '$digest'"
+check "claude: keeps a short failure whole" record "ERROR: Exit code 2
+short failure"
+check "claude: keeps a failure whose output is only its exit line" record "ERROR: Exit code 5"
+check "claude: reads a failure given as text blocks" has "$digest" "ARRAY-MARK"
+check "claude: drops a subagent's failure" lacks "$digest" "SIDECHAIN-MARK"
+# jq's exit status is the last input's, so a bad last line is what fails a digest, and dream.sh then drops the session.
+check "claude: a result that isn't text blocks is skipped without an error, even as the last line" sh -c "sh '$root/core/dream/sources/claude.sh' digest '$CLAUDE_CONFIG_DIR/projects/fixtures/failures.jsonl' 0 >/dev/null 2>&1 && ! grep -q MALFORMED-MARK '$digest'"
+check "claude: the failure follows its TOOL Bash record" sh -c "grep -qxF '[1,\"TOOL Bash: xcodebuild test\"]' '$work/records' && jq -e 'select(.[0] == 2) | .[1] | startswith(\"ERROR: Exit code 65\")' '$work/records' | grep -q true"
+
 mkdir -p "$CODEX_HOME/sessions/2026/12/01"
 codex="$CODEX_HOME/sessions/2026/12/01/rollout-2026-12-01T10-00-00-abc.jsonl"
 jq -cn --arg cwd "$work/a" '
@@ -223,7 +257,9 @@ answer '{"notes":[
 cp "$work/a/docs/memory/new-fact.md" "$work/a/docs/memory/leaky.md" && sed -i.bak 's/^name: .*/name: leaky/' "$work/a/docs/memory/leaky.md" &&
     rm "$work/a/docs/memory/leaky.md.bak" && commit_all "$work/a"
 jq '.notes += [{"slug":"leaky","action":"archive","reason":"old, key was sk-abcdefghijklmnopqrstu"},
-    {"slug":"vague","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"I checked it","sources":["claude:s6"],"body":"b"}]' \
+    {"slug":"vague","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"I checked it","sources":["claude:s6"],"body":"b"}]
+    | .unverified_claims = ["the build failed with token=abcdef123456", "a claim with nothing secret"]
+    | .conflicts = ["the log showed AKIAABCDEFGHIJKLMNOP"] | .proposals = ["mail someone@example.com"]' \
     "$FAKE/out.json" > "$FAKE/out2.json" && mv "$FAKE/out2.json" "$FAKE/out.json"
 sh "$dream" "$work/a" > "$work/out" 2>&1
 report="$(ls -d "$(state_of "$work/a")"/runs/* | sort | tail -n 1)/report.md"
@@ -238,6 +274,7 @@ check "7 a secret in an archive's reason is refused" sh -c "grep -q '^- leaky: i
 check "7 confirmed with no path:line or commit becomes unverified" grep -qx 'status: unverified' "$work/a/docs/memory/vague.md"
 check "the answer and the scrub list aren't kept after a run" sh -c "! ls '$(dirname "$report")' | grep -qE 'output.json|response.json|scrub|check'"
 check "7 confirmed with citations that aren't there becomes unverified" sh -c "grep -qx 'status: unverified' '$work/a/docs/memory/made-up.md' && grep -q 'not found: src/nope.sh:3 isn.t in the repository; deadbeef1 isn.t in the history' '$work/a/docs/memory/made-up.md'"
+check "report: withholds a claim, conflict or proposal that looks like a secret" sh -c "! grep -qE 'abcdef123456|AKIAABCDEFGHIJKLMNOP|someone@example.com' '$report' && test \$(grep -c 'withheld: looked like a secret or personal data' '$report') -eq 3 && grep -q 'a claim with nothing secret' '$report'"
 check "7 unverified notes are listed apart in the index" sh -c "sed -n '/^## Unverified/,\$p' '$work/a/docs/memory/README.md' | grep -q made-up"
 check "runs in the same second leave nothing behind in docs/" sh -c "test -z \"\$(ls -A '$work/a/docs' | grep -v -x -e memory -e .keep)\""
 commit_all "$work/a"

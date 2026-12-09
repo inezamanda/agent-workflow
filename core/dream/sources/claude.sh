@@ -50,9 +50,13 @@ list() {
 start() { tail -n "+$(($2 + 1))" "$1" | grep -m 1 -o '"timestamp":"[^"]*"' | cut -d '"' -f 4; }
 
 # Each message is cut to 1500 characters. Tool calls show only their name and the file or the start of the
-# command, which is often what a claim like "migrated X" can be checked against; tool output and thinking are left
-# out, since they're long and add little a check of the code doesn't. Each record carries its line number, so
-# dream.sh can stop between two lines and read the rest in its next batch, and nothing is cut.
+# command, which is often what a claim like "migrated X" can be checked against; thinking and tool output are left
+# out, since they're long and add little a check of the code doesn't. The exception is a command that failed: its
+# exit code and the last 300 characters of its output, where xcodebuild and test runs print the cause, so a
+# failure that recurs across sessions can be seen even when nobody mentions it. Only results that start with
+# "Exit code" count, which leaves out the harness's own errors (rejections, denials, files not read yet). Each
+# record carries its line number, so dream.sh can stop between two lines and read the rest in its next batch, and
+# nothing is cut.
 digest() {
     if [ "$(basename "$(dirname "$1")")" = memory ] && [ "${1##*.}" = md ]; then
         jq -cRs --arg name "$(basename "$1")" '[0, "=== auto memory: \($name)\n\(.)"]' "$1"
@@ -69,6 +73,11 @@ digest() {
             if .type == "text" then "\($e.type | ascii_upcase): \(.text | cut)"
             elif .type == "tool_use" then
                 "TOOL \(.name): \((.input.file_path // .input.path // .input.command // .input.pattern // "") | tostring | .[:160])"
+            elif .type == "tool_result" and .is_error == true then
+                (.content | if type == "string" then . elif type == "array" then map(select(.type? == "text") | .text) | join("\n") else "" end
+                 | capture("^(?<exit>Exit code -?[0-9]+)(?<rest>[\\s\\S]*)")) as $m
+                | ($m.rest | sub("^\\s+"; "")) as $r
+                | "ERROR: \($m.exit)" + if $r == "" then "" elif ($r | length) <= 300 then "\n" + $r else "\n[...] " + $r[-300:] end
             else empty end
           end]
         | select(length > 0) | [$n, join("\n")]'
