@@ -559,9 +559,11 @@ Replaced on 29 Nov (decisions, 29 Nov): the plan below built two features twice 
 
 | Branch | Project | Writer tokens | Session tokens (`/cost`) | Tests written | Gaps reported (changed the spec) | Mutations caught | Writes outside tests | Maintainer: saved or cost work |
 |---|---|---|---|---|---|---|---|---|
-| 1 | | | | | ( ) | / | | |
+| 1, a concurrency fix | the iOS app | 135,268 without cache reads (611,253 with) | 965,167 without cache reads (32,984,547 with); 14% (1.9%) | 4, plus a test helper, which the maintainer kept | 1 (1): edge 6's test, which the spec didn't name; the maintainer then named it | 5 / 5 | none | not given yet |
 | 2 | | | | | ( ) | / | | |
 | 3 | | | | | ( ) | / | | |
+
+Branch 1 (merged 8 Dec): tokens counted from the two 30 Nov transcripts, each message once, not from `/cost`; the 30% limit uses the figure without cache reads, as the project's trial notes say. The writer's own `subagent_tokens` was 104,378. The mutations were made again in a throwaway worktree at the fix's commit. Weaker evidence than branches 2 and 3 will be: the writer had a detailed prompt and a spike that already held one test and the executor.
 
 ## Ledger
 
