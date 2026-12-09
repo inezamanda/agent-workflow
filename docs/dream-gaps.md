@@ -143,11 +143,24 @@ Then a fresh spec reviewer (the project's `code-reviewer`, effort high) reads th
 
 | # | Commit | Hash | Maintainer's notes |
 |---|---|---|---|
-| A | `docs: plan the dream gaps branch` | b03d924 | Added: the spec and decisions in a commit of their own |
+| A | `docs: plan the dream gaps branch` | b03d924 | The spec and decisions in a commit of their own |
 | T | `test(dream): make test-dream.sh pass on macOS` | d042b22 | Added mid-branch, maintainer's choice: 12 checks failed on macOS before this branch (bash 3.2 brace expansion, BSD `wc` padding) |
-| 1 | `feat(dream): keep failed commands in the Claude digest` | 8382c46 | With the report's leak check (spec review, option 2) |
-| 2 | `feat(dream): count sessions per note, warn on a large index, propose notes beyond the project` | — | Waiting for the maintainer's OK |
+| 1 | `feat(dream): keep failed commands in the Claude digest` | 01a4d4f | With the report's leak check (spec review, option 2); a review fixup folded in |
+| 2 | `feat(dream): count sessions per note, warn on a large index, propose notes beyond the project` | 164a1da | A review fixup folded in |
+| F | `fix(dream): name a refused note by number when its slug looks like a secret` | 7bd3cc2 | From the branch review; the bug predates this branch |
 
 Spec review: one round; round 2 skipped by the maintainer, since its musts were precision fixes.
 
-Next: the maintainer's OK on commit 2, then the branch review.
+### Branch review (10 Dec 2026)
+
+No musts. Found by both the maintainer and the reviewer: none. Found only by the maintainer: none. Found only by the reviewer:
+
+- A slug shaped like a token was printed raw in the report's refused list: fixed (F).
+- Edge 16 had no test: added, folded into 2.
+- The ledger was stale: this commit.
+- A malformed `tool_result` array made jq fail. That drops a session only when it's the last line, since jq's exit status is the last input's: fixed with `.type?`, folded into 1.
+- Rejected: `withheld()` cutting a list on a non-string item (the schema enforces strings), and tests for edges 11, 20, 21 and the byte boundary (low value).
+
+Each commit passes `test-dream.sh` on its own; all mutations are caught.
+
+Next: push and open the pull request, on the maintainer's OK.
