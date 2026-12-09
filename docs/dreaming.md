@@ -15,7 +15,7 @@ Facts checked on `claude/agent-memory-dreaming-df35a2` (d54ef78), 2 Dec 2026.
 | Lessons | `principles.md` "Adding a lesson": principle, tool check, or dated rule (`core/principles.md:14-23`) | agent, after a correction | every session | yes | yes |
 | Decisions | `docs/decisions.md`, append-only, a changed decision names the row it replaces (`core/templates/decisions.md:5`) | agent and maintainer | searched on demand | yes | yes |
 | Branch state | the spec's ledger and its `Next:` line (`core/templates/spec.md:60-66`) | agent | on resume | yes | yes |
-| Claude auto memory | `~/.claude/projects/<repo>/memory/MEMORY.md` + topic files | Claude, unasked | first 200 lines of the index | **no** | **no**, machine-local |
+| Claude auto memory | `~/.claude/projects/<repo>/memory/MEMORY.md` + topic files | Claude, unasked | first 200 lines or 25 KB of the index | **no** | **no**, machine-local |
 
 So the repository already has a memory hierarchy. It's curated, reviewed and in git: the principles hold lessons, the decisions log holds decisions with an explicit "replaces" chain, and the spec holds working state. What it lacks is a place for **project facts that are neither rules nor decisions** (an architecture discovery, a tool quirk, where something lives, a fixed bug's cause), and any process that **checks** remembered facts against the code.
 
@@ -41,7 +41,7 @@ Both formats are internal to their tools and may change (Claude's docs say so), 
 - The cookbook URL given (`platform.claude.com/cookbook/tool-use-memory-dreaming`) is a 404. The cookbook's `memory_cookbook.ipynb` covers the memory tool (`/memories`, file-based, `view`/`create`/`str_replace`/...) and warns that memory files are a prompt-injection path. It has nothing on dreaming.
 - The context-engineering article covers structured note-taking (NOTES.md, the memory tool) and compaction. It has nothing on dreaming, consolidation or verification.
 - **Dreams** do exist, in Claude Managed Agents (research preview, `POST /v1/dreams`): input is one memory store plus 1-100 session ids; output is a **new** memory store, and the input store is never modified. The caller decides when it runs.
-- Claude Code 2.1.332 contains an `autoDream` feature (strings in the binary) that consolidates its own auto memory. It's not documented anywhere official, so nothing here depends on it.
+- Claude Code 2.1.332 contains an `autoDream` feature (strings in the binary) that consolidates its own auto memory. 2.1.340 still has it, with an `autoDreamEnabled` setting, and it's still not documented anywhere official (checked 9 Dec 2026), so nothing here depends on it.
 
 Two ideas are taken from Managed Agents: the dream never edits memory in place (it builds a new version that replaces the old only after checks), and the caller decides when it runs.
 
@@ -79,7 +79,7 @@ One deterministic shell script around **one** model call. Specialized agents wou
 | Role | How | Code |
 |---|---|---|
 | Collector | each adapter lists the sessions whose `cwd` is the project's main folder, one of its worktrees, or a worktree seen on an earlier run (a removed worktree's sessions still map), matched on whole path parts; only those idle 30 min with lines not yet read | `core/dream/sources/<agent>.sh list` |
-| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command, no tool output, no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. Up to 2 batches a run (`DREAM_MAX_BATCHES`): with a run every 2 days, room for 200 KB a day, about three times the first real project's rate | `core/dream/sources/<agent>.sh digest` |
+| Digest | the adapter turns new lines into plain text: user and assistant text and tool names with their file or command; no tool output except, from Claude, a failed command's exit code and the last 300 characters of its output (since 9 Dec, `docs/dream-gaps.md`); no thinking, no subagent lines; 1,500 characters a message; each record carries its transcript line number. Sessions go oldest first, by the time of their first unread line. A batch holds 200 KB (`DREAM_RUN_CAP`); a session that doesn't fit is read to the last whole line that does, and the rest goes in the next batch, so nothing is cut. Up to 2 batches a run (`DREAM_MAX_BATCHES`): with a run every 2 days, room for 200 KB a day, about three times the first real project's rate | `core/dream/sources/<agent>.sh digest` |
 | Analyzer, verifier, organizer | `claude -p --safe-mode --restricted --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence --json-schema … --max-budget-usd 2`: no plugins, hooks, MCP servers or CLAUDE.md, no shell, no network, no file tools outside the project, and it never becomes a transcript itself. The script passes the last 40 commits in the prompt, since the model has no shell, and the prompt asks for no command it can't run | `core/dream/prompt.md`, `schema.json` |
 | Applier | validates the JSON, checks each `confirmed` note's citations (a quote within 3 lines of the line named in a file of the repository, or in a commit's message or diff; otherwise the note is kept as `unverified`, with the reason), writes the new memory in a staging folder beside it, and swaps it in | `core/dream/dream.sh` |
 | Auditor | the run report, plus the git diff of `docs/memory/` | `dream.sh` |
@@ -183,7 +183,7 @@ The model's judgement can't be unit-tested, so the tests use a fake `claude` tha
 | 6c Edited mid-run | a note changed while the model runs stops the swap | skip the second hash |
 | 7 Untrusted content | slug `../x`, slug `readme`, a description with a newline, a note with a token, a note with no sources, a NIK, an author's name: each refused and reported; a `confirmed` note whose quote isn't within 3 lines of its line, or in its commit, becomes `unverified` | drop the slug check |
 | 8 Isolation | sessions in sibling folders `a` and `a-b`: project `a` reads only its own | match `cwd` as a prefix without the `/` |
-| Adapters | Claude and Codex fixtures digest to the expected text, without tool output, thinking, meta or subagent lines; only new lines on the second run | count lines from 0 each time |
+| Adapters | Claude and Codex fixtures digest to the expected text, without tool output (except a failed command's end, from Claude), thinking, meta or subagent lines; only new lines on the second run | count lines from 0 each time |
 | Dirty memory | uncommitted changes in `docs/memory` stop the run, except the untouched index `project` adds | skip the gate |
 | Order and batches | sessions are read by the time they recorded, not mtime; a long session spans batches, every line read once | sort by mtime; mark the session read to its end |
 

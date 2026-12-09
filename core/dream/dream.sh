@@ -533,15 +533,18 @@ apply() {
     while [ "$i" -lt "$n" ]; do
         slug="$(field "$i" .slug)" action="$(field "$i" .action)" why="$(field "$i" .reason)"
         no="$(refusal "$i")"
+        # A refused note is named by its slug, unless the slug itself looks like a secret: the report is kept.
+        printf '%s\n' "$slug" > "$run/check"
+        named="$slug" && { [ -z "$slug" ] || leaks "$run/check"; } && named="note $i"
         if [ -n "$no" ]; then
-            printf '%s: %s\n' "${slug:-note $i}" "$no" >> "$run/refused"
+            printf '%s: %s\n' "$named" "$no" >> "$run/refused"
             i=$((i + 1)) && continue
         fi
         # Every field that reaches a file, the archive's reason and the slug included.
         jq -r --argjson i "$i" '.notes[$i] | [.slug, .description, .evidence, .body, .reason, .superseded_by]
             + [(.citations // [])[] | .path, .commit] | map(. // "" | tostring) | join("\n")' "$out" > "$run/check"
         if leaks "$run/check"; then
-            printf '%s: it looks like it holds a secret or personal data\n' "$slug" >> "$run/refused"
+            printf '%s: it looks like it holds a secret or personal data\n' "$named" >> "$run/refused"
             i=$((i + 1)) && continue
         fi
         file="$staging/$slug.md"
@@ -585,7 +588,11 @@ apply() {
         fi
         write_note "$i" "$slug" "$file" "$status" "$evidence" "$sources" || return 1
         printf '%s\t%s\n' "$slug" "$(cksum < "$file" | cut -d ' ' -f 1)" >> "$run/written"
-        printf '%s: %s\n' "$slug" "$why" >> "$list"
+        # How many sessions back the note, for the review: each counted once, and auto memory files aren't sessions.
+        sessions="$(printf '%s\n' "$sources" | tr ',' '\n' | sed 's/^ *//; s/ *$//' |
+            awk 'NF && !/^claude-memory:/ && !seen[$0]++' | wc -l | tr -d ' ')"
+        case "$sessions" in 0) sessions="" ;; 1) sessions=" (1 session)" ;; *) sessions=" ($sessions sessions)" ;; esac
+        printf '%s%s: %s\n' "$slug" "$sessions" "$why" >> "$list"
         i=$((i + 1))
     done
     write_index || return 1
@@ -617,6 +624,17 @@ mark_read() {
         LC_ALL=C sort > "$ledger.new" && mv "$ledger.new" "$ledger"
 }
 
+# withheld <file> <list>: the model's list, one item a line, with each item leaks() matches withheld. While
+# explaining why it kept nothing, the model can quote a secret from a session, more so now that failed commands'
+# output reaches it; the report is kept, so its lists get the same check as a note.
+withheld() {
+    jq -r "$2[] | gsub(\"[\\r\\n]+\"; \" \")" "$out" | while IFS= read -r item; do
+        printf '%s\n' "$item" > "$1.one"
+        if leaks "$1.one"; then echo "[withheld: looked like a secret or personal data]"; else printf '%s\n' "$item"; fi
+    done > "$1"
+    rm -f "$1.one"
+}
+
 report() {
     r="$run/report.md"
     {
@@ -635,9 +653,15 @@ report() {
         list_section "Refused" "$run/refused"
         list_section "Proposed changes to notes someone edited, left as they are" "$run/proposed"
         [ -s "$run/proposed.md" ] && cat "$run/proposed.md"
-        jq -r '.unverified_claims[]' "$out" > "$run/claims" && list_section "Claims not kept, or not verified" "$run/claims"
-        jq -r '.conflicts[]' "$out" > "$run/conflicts" && list_section "Conflicts for the maintainer" "$run/conflicts"
-        jq -r '.proposals[]' "$out" > "$run/proposals" && list_section "Proposals for the principles or decisions" "$run/proposals"
+        withheld "$run/claims" '.unverified_claims' && list_section "Claims not kept, or not verified" "$run/claims"
+        withheld "$run/conflicts" '.conflicts' && list_section "Conflicts for the maintainer" "$run/conflicts"
+        withheld "$run/proposals" '.proposals' && list_section "Proposals for the principles or decisions" "$run/proposals"
+        # The index loads in every session. Past Claude Code's own limit for MEMORY.md, it's time to consolidate.
+        lines="$(wc -l < "$mem/README.md" | tr -d ' ')" bytes="$(wc -c < "$mem/README.md" | tr -d ' ')"
+        if [ "$lines" -gt 200 ] || [ "$bytes" -gt 25600 ]; then
+            printf '\n## Memory is large\n\nThe index is %s lines and %s bytes, over 200 lines or 25 KB, and every session reads it. Time to merge, link or drop notes.\n' "$lines" "$bytes"
+            warn "the memory index is $lines lines and $bytes bytes, over 200 lines or 25 KB; see the report"
+        fi
         printf '\n## Review\n\n'
         if [ -n "$gitdir" ]; then
             printf 'git -C %s diff -- %s\nUndo: git -C %s clean -fd -- %s; git -C %s restore -- %s\n' \
