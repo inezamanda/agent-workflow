@@ -585,7 +585,11 @@ apply() {
         fi
         write_note "$i" "$slug" "$file" "$status" "$evidence" "$sources" || return 1
         printf '%s\t%s\n' "$slug" "$(cksum < "$file" | cut -d ' ' -f 1)" >> "$run/written"
-        printf '%s: %s\n' "$slug" "$why" >> "$list"
+        # How many sessions back the note, for the review: each counted once, and auto memory files aren't sessions.
+        sessions="$(printf '%s\n' "$sources" | tr ',' '\n' | sed 's/^ *//; s/ *$//' |
+            awk 'NF && !/^claude-memory:/ && !seen[$0]++' | wc -l | tr -d ' ')"
+        case "$sessions" in 0) sessions="" ;; 1) sessions=" (1 session)" ;; *) sessions=" ($sessions sessions)" ;; esac
+        printf '%s%s: %s\n' "$slug" "$sessions" "$why" >> "$list"
         i=$((i + 1))
     done
     write_index || return 1
@@ -649,6 +653,12 @@ report() {
         withheld "$run/claims" '.unverified_claims' && list_section "Claims not kept, or not verified" "$run/claims"
         withheld "$run/conflicts" '.conflicts' && list_section "Conflicts for the maintainer" "$run/conflicts"
         withheld "$run/proposals" '.proposals' && list_section "Proposals for the principles or decisions" "$run/proposals"
+        # The index loads in every session. Past Claude Code's own limit for MEMORY.md, it's time to consolidate.
+        lines="$(wc -l < "$mem/README.md" | tr -d ' ')" bytes="$(wc -c < "$mem/README.md" | tr -d ' ')"
+        if [ "$lines" -gt 200 ] || [ "$bytes" -gt 25600 ]; then
+            printf '\n## Memory is large\n\nThe index is %s lines and %s bytes, over 200 lines or 25 KB, and every session reads it. Time to merge, link or drop notes.\n' "$lines" "$bytes"
+            warn "the memory index is $lines lines and $bytes bytes, over 200 lines or 25 KB; see the report"
+        fi
         printf '\n## Review\n\n'
         if [ -n "$gitdir" ]; then
             printf 'git -C %s diff -- %s\nUndo: git -C %s clean -fd -- %s; git -C %s restore -- %s\n' \

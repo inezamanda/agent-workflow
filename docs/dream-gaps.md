@@ -143,6 +143,11 @@ Then a fresh spec reviewer (the project's `code-reviewer`, effort high) reads th
 
 | # | Commit | Hash | Maintainer's notes |
 |---|---|---|---|
-| | | | |
+| A | `docs: plan the dream gaps branch` | b03d924 | Added: the spec and decisions in a commit of their own |
+| T | `test(dream): make test-dream.sh pass on macOS` | d042b22 | Added mid-branch, maintainer's choice: 12 checks failed on macOS before this branch (bash 3.2 brace expansion, BSD `wc` padding) |
+| 1 | `feat(dream): keep failed commands in the Claude digest` | 8382c46 | With the report's leak check (spec review, option 2) |
+| 2 | `feat(dream): count sessions per note, warn on a large index, propose notes beyond the project` | — | Waiting for the maintainer's OK |
 
-Next: write `docs/dream-gaps.md` from this, run the spec review, then commit 1.
+Spec review: one round; round 2 skipped by the maintainer, since its musts were precision fixes.
+
+Next: the maintainer's OK on commit 2, then the branch review.

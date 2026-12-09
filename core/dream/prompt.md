@@ -21,7 +21,7 @@ The current memory is in `docs/memory/`: `README.md` is its index, each other `.
    - two notes saying the same thing: `update` one with both, `archive` the other with `superseded_by`;
    - a note the repository now contradicts, or that no longer applies: `archive` it, with the reason, and `superseded_by` when a note replaces it;
    - two sessions, or a session and a note, that disagree and the repository can't settle it: change neither; describe it in `conflicts` for the maintainer.
-6. **Propose, don't edit, the rules.** When a fact looks like a lesson for the principles (it would have prevented a past mistake) or a decision missing from the decisions log, say so in `proposals`, naming the file. You never change those files.
+6. **Propose, don't edit, the rules.** When a fact looks like a lesson for the principles (it would have prevented a past mistake) or a decision missing from the decisions log, say so in `proposals`, naming the file. You never change those files. When a note holds beyond this project (a fact about a platform, a tool, or agent-workflow itself), also say so in `proposals`, naming where it could go: the project's coding guide (such as `apple/CODING.md` for an Apple project), the global rules, or agent-workflow. Keep the note here too.
 
 ## Rules for notes
 

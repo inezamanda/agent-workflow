@@ -170,6 +170,7 @@ check "1 new knowledge: the note is written" has "$note" "The app stores notes i
 check "1 new knowledge: its frontmatter names it and its source" sh -c "grep -qx 'name: storage-sqlite' '$note' && grep -qx 'sources: claude:s1' '$note' && grep -qx 'status: confirmed' '$note'"
 check "1 new knowledge: the index lists it" has "$work/a/docs/memory/README.md" "[storage-sqlite](storage-sqlite.md) (architecture): Notes are stored in SQLite"
 check "1 new knowledge: the prompt fences the session as data" sh -c "grep -qE '^===== BEGIN [0-9a-f]{24} claude:s1 =====' '$FAKE/prompt' && grep -q 'we store notes in sqlite now' '$FAKE/prompt'"
+check "report: says 1 session, not 1 sessions" sh -c "grep -rqx -- '- storage-sqlite (1 session): new' '$(state_of "$work/a")/runs'"
 check "1 new knowledge: the report has the proposal" sh -c "grep -rq 'principles: add a rule' '$(state_of "$work/a")/runs'"
 check "the model gets read-only tools under safe mode, and no session file" sh -c "grep -qx -- '--safe-mode' '$FAKE/args' && grep -qx 'Read,Grep,Glob' '$FAKE/args' && grep -qx -- '--no-session-persistence' '$FAKE/args' && grep -qx -- '--restricted' '$FAKE/args'"
 check "the model never sees another project's session" lacks "$FAKE/prompt" "project a-b only"
@@ -257,7 +258,10 @@ answer '{"notes":[
 cp "$work/a/docs/memory/new-fact.md" "$work/a/docs/memory/leaky.md" && sed -i.bak 's/^name: .*/name: leaky/' "$work/a/docs/memory/leaky.md" &&
     rm "$work/a/docs/memory/leaky.md.bak" && commit_all "$work/a"
 jq '.notes += [{"slug":"leaky","action":"archive","reason":"old, key was sk-abcdefghijklmnopqrstu"},
-    {"slug":"vague","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"I checked it","sources":["claude:s6"],"body":"b"}]
+    {"slug":"vague","action":"create","reason":"r","description":"d","type":"gotcha","status":"confirmed","evidence":"I checked it","sources":["claude:s6"],"body":"b"},
+    {"slug":"new-fact","action":"update","reason":"more","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6"],"body":"b"},
+    {"slug":"counted","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude:s6","claude:s6","claude-memory:MEMORY.md"],"body":"b"},
+    {"slug":"memory-only","action":"create","reason":"r","description":"d","type":"gotcha","status":"unverified","sources":["claude-memory:MEMORY.md"],"body":"b"}]
     | .unverified_claims = ["the build failed with token=abcdef123456", "a claim with nothing secret"]
     | .conflicts = ["the log showed AKIAABCDEFGHIJKLMNOP"] | .proposals = ["mail someone@example.com"]' \
     "$FAKE/out.json" > "$FAKE/out2.json" && mv "$FAKE/out2.json" "$FAKE/out.json"
@@ -275,6 +279,9 @@ check "7 confirmed with no path:line or commit becomes unverified" grep -qx 'sta
 check "the answer and the scrub list aren't kept after a run" sh -c "! ls '$(dirname "$report")' | grep -qE 'output.json|response.json|scrub|check'"
 check "7 confirmed with citations that aren't there becomes unverified" sh -c "grep -qx 'status: unverified' '$work/a/docs/memory/made-up.md' && grep -q 'not found: src/nope.sh:3 isn.t in the repository; deadbeef1 isn.t in the history' '$work/a/docs/memory/made-up.md'"
 check "report: withholds a claim, conflict or proposal that looks like a secret" sh -c "! grep -qE 'abcdef123456|AKIAABCDEFGHIJKLMNOP|someone@example.com' '$report' && test \$(grep -c 'withheld: looked like a secret or personal data' '$report') -eq 3 && grep -q 'a claim with nothing secret' '$report'"
+check "report: counts the sessions behind each created and updated note" sh -c "grep -qx -- '- new-fact (2 sessions): more' '$report' && grep -qx -- '- vague (1 session): r' '$report'"
+check "report: counts a repeated source once and no auto memory file" grep -qx -- '- counted (1 session): r' "$report"
+check "report: a note backed by no session shows no count" grep -qx -- '- memory-only: r' "$report"
 check "7 unverified notes are listed apart in the index" sh -c "sed -n '/^## Unverified/,\$p' '$work/a/docs/memory/README.md' | grep -q made-up"
 check "runs in the same second leave nothing behind in docs/" sh -c "test -z \"\$(ls -A '$work/a/docs' | grep -v -x -e memory -e .keep)\""
 commit_all "$work/a"
@@ -471,6 +478,31 @@ check "--enable loads the schedule through launchctl, on macOS" sh -c "test \"\$
 check "--enable adds the project once" sh -c "test \"\$(grep -c . '$DREAM_REGISTRY')\" -eq 1"
 sh "$dream" --disable "$work/priv" > "$work/out" 2>&1
 check "--disable takes it off" test ! -s "$DREAM_REGISTRY"
+
+# The size warning: past 200 lines or 25,600 bytes of index. Notes are written by hand, since the index lists every
+# note in the folder; the count for exactly 200 lines comes from the template, so editing it doesn't break this.
+handnote() { # handnote <project> <slug> <description>
+    printf -- '---\nname: %s\ndescription: %s\ntype: gotcha\nstatus: confirmed\n---\n\nb\n' "$2" "$3" > "$work/$1/docs/memory/$2.md"
+}
+latest_report() { printf '%s/report.md' "$(ls -d "$(state_of "$work/$1")"/runs/* | sort | tail -n 1)"; }
+project big && mkdir -p "$work/big/docs/memory"
+i=0 && while [ "$i" -lt $((200 - $(wc -l < "$root/core/templates/memory.md") - 7)) ]; do handnote big "n$i" d && i=$((i + 1)); done
+commit_all "$work/big"
+claude_session big "$work/big" "first"
+answer "$empty"
+sh "$dream" "$work/big" > "$work/out" 2>&1
+check "report: no warning at exactly 200 lines" sh -c "test \$(wc -l < '$work/big/docs/memory/README.md') -eq 200 && ! grep -q 'Memory is large' '$(latest_report big)' && ! grep -q 'memory index is' '$work/out'"
+commit_all "$work/big" && handnote big extra d && commit_all "$work/big"
+echo '{"type":"user","cwd":"'"$work/big"'","message":{"content":"more"}}' >> "$CLAUDE_CONFIG_DIR/projects/fixtures/big.jsonl"
+sh "$dream" "$work/big" > "$work/out" 2>&1
+check "report: warns when the index passes 200 lines" sh -c "test \$(wc -l < '$work/big/docs/memory/README.md') -eq 201 && grep -q 'Memory is large' '$(latest_report big)' && grep -q 'memory index is 201 lines' '$work/out'"
+project wide && mkdir -p "$work/wide/docs/memory"
+i=0 && while [ "$i" -lt 20 ]; do handnote wide "w$i" "$(pad 1300)" && i=$((i + 1)); done
+commit_all "$work/wide"
+claude_session wide "$work/wide" "first"
+sh "$dream" "$work/wide" > "$work/out" 2>&1
+check "report: warns when the index passes 25,600 bytes" sh -c "test \$(wc -l < '$work/wide/docs/memory/README.md') -lt 200 && grep -q 'Memory is large' '$(latest_report wide)'"
+check "the prompt asks to propose notes that hold beyond the project" grep -q 'holds beyond this project' "$root/core/dream/prompt.md"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi

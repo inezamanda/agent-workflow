@@ -15,7 +15,7 @@ Facts checked on `claude/agent-memory-dreaming-df35a2` (d54ef78), 2 Dec 2026.
 | Lessons | `principles.md` "Adding a lesson": principle, tool check, or dated rule (`core/principles.md:14-23`) | agent, after a correction | every session | yes | yes |
 | Decisions | `docs/decisions.md`, append-only, a changed decision names the row it replaces (`core/templates/decisions.md:5`) | agent and maintainer | searched on demand | yes | yes |
 | Branch state | the spec's ledger and its `Next:` line (`core/templates/spec.md:60-66`) | agent | on resume | yes | yes |
-| Claude auto memory | `~/.claude/projects/<repo>/memory/MEMORY.md` + topic files | Claude, unasked | first 200 lines of the index | **no** | **no**, machine-local |
+| Claude auto memory | `~/.claude/projects/<repo>/memory/MEMORY.md` + topic files | Claude, unasked | first 200 lines or 25 KB of the index | **no** | **no**, machine-local |
 
 So the repository already has a memory hierarchy. It's curated, reviewed and in git: the principles hold lessons, the decisions log holds decisions with an explicit "replaces" chain, and the spec holds working state. What it lacks is a place for **project facts that are neither rules nor decisions** (an architecture discovery, a tool quirk, where something lives, a fixed bug's cause), and any process that **checks** remembered facts against the code.
 
@@ -41,7 +41,7 @@ Both formats are internal to their tools and may change (Claude's docs say so), 
 - The cookbook URL given (`platform.claude.com/cookbook/tool-use-memory-dreaming`) is a 404. The cookbook's `memory_cookbook.ipynb` covers the memory tool (`/memories`, file-based, `view`/`create`/`str_replace`/...) and warns that memory files are a prompt-injection path. It has nothing on dreaming.
 - The context-engineering article covers structured note-taking (NOTES.md, the memory tool) and compaction. It has nothing on dreaming, consolidation or verification.
 - **Dreams** do exist, in Claude Managed Agents (research preview, `POST /v1/dreams`): input is one memory store plus 1-100 session ids; output is a **new** memory store, and the input store is never modified. The caller decides when it runs.
-- Claude Code 2.1.332 contains an `autoDream` feature (strings in the binary) that consolidates its own auto memory. It's not documented anywhere official, so nothing here depends on it.
+- Claude Code 2.1.332 contains an `autoDream` feature (strings in the binary) that consolidates its own auto memory. 2.1.340 still has it, with an `autoDreamEnabled` setting, and it's still not documented anywhere official (checked 9 Dec 2026), so nothing here depends on it.
 
 Two ideas are taken from Managed Agents: the dream never edits memory in place (it builds a new version that replaces the old only after checks), and the caller decides when it runs.
 
