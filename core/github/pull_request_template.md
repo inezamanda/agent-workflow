@@ -20,7 +20,7 @@
 
 ## Done when
 
-<!-- The spec's Done when rows, each with what showed it: the agent's screenshot, recording, response or run output, or the maintainer's check by hand. Say what ran on a real device, browser or server, and what didn't. Add images only by hand: on a public repository they're public. Made-up data only, never a real person's. -->
+<!-- One line per row of the spec's Done when: the kind of proof (screenshot, recording, response, run output, or the maintainer's check by hand) and who checked it. The proof itself stays in build/proof/: don't paste its output here, since it holds local paths and, on a public repository, would be public. Say what ran on a real device, browser or server, and what didn't. Add images only by hand. Made-up data only, never a real person's. -->
 
 ## Flow
 
