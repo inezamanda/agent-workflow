@@ -1,6 +1,6 @@
 # agent-workflow
 
-A setup for working with [Claude Code](https://claude.com/claude-code) and other coding agents. The agent writes the code. You make the decisions, review every commit, and understand each step.
+A setup for working with [Claude Code](https://claude.com/claude-code) and other coding agents. The agent writes the code. You make the decisions, review every commit or each branch at its push, and understand each step.
 
 - **Instructions**: how an agent plans, proves, reviews and commits work, in every session and project.
 - **Guardrails**: git hooks, CI checks and a Claude Code hook that catch mistakes such as committing to `main` or editing a protected file.
@@ -47,6 +47,7 @@ Hooks and CI check every commit and pull request, whatever agent tool made them:
 - **CI** (`checks.yml`): both hooks again on every commit of a pull request.
 - **GitHub ruleset**: set by hand on `main`.
 - **Claude Code hook**: asks before Claude edits a protected path (`.github/CODEOWNERS` is the one list).
+- **Claude Code permissions**: ask before a push or a command that loses work, such as `rm -rf` or `git reset --hard`, and refuse merges and force-pushes.
 
 They guard against mistakes, not against someone determined to get past them. The full table and what they can't catch: [`docs/reference.md`](docs/reference.md) and `CONTRIBUTING.md`.
 

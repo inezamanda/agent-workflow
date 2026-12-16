@@ -17,7 +17,9 @@ Numbers aren't synonyms: a size in lines or a time estimate goes beside the labe
 
 | Action | Rule |
 |---|---|
-| `git commit`, amend, fixup, rebase, push | Never without my explicit OK. First show `git diff --stat` and the proposed message, then wait. One OK covers one commit or one push. |
+| `git commit`, amend, fixup, rebase | Never without my explicit OK, unless the project's `AGENTS.md` says "Commit review: off". First show `git diff --stat` and the proposed message, then wait. One OK covers one commit. With it off, commits that touch a `CODEOWNERS` path still wait. |
+| `git push` | Never without my explicit OK, in every project. Show me what you'll push first; if the tool then shows a permission prompt for it, approving that is my OK. One OK covers one push, and opening its pull request when the question names both. Never force-push. |
+| Anything else that can't be undone or reaches people outside | Never without my explicit OK right before it, naming the action and its target. An approved plan isn't an OK; approving the tool's permission prompt for that command is. Replies on the project's own pull requests are exempt. |
 
 ## Process
 

@@ -17,6 +17,9 @@
 /.claude/settings.json @OWNER
 /.claude/hooks/ @OWNER
 
+# It holds the commit review switch, which only the maintainer changes
+/AGENTS.md @OWNER
+
 # The Swift lint configs, which agent-workflow project --apple adds, so no commit loosens a rule to get past the
 # hook without saying why. Until the files exist they protect nothing.
 /.swiftlint.yml @OWNER

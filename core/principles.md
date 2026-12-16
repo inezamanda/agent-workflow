@@ -33,14 +33,25 @@ The design doc and the decisions log are binding. Where the design doc has falle
 - **Mid-branch questions get the maintainer's answer first too.** Ask "what would you do here?", wait, then agree or disagree and say why.
 - When an instruction is unclear or contradicts an earlier decision, ask; don't guess.
 - Ask before structural changes (splitting files, changing access levels, adding abstractions), before any new dependency, and before switching off a safety check of the language or the linter.
-- Push a branch and open its pull request only when the maintainer asks. Never merge, force-push, or add or change a remote.
+- Push a branch and open its pull request only when the maintainer asks. Show what will be pushed first; where the agent's tool then shows a permission prompt for the push, approving it is the OK. Never merge, force-push, or add or change a remote.
+- **A person approves each one-way door**, an action that can't be undone or that reaches people outside. Right before it, name the action, its target and what can't be undone, then wait. One OK covers one action, and a step in an approved plan isn't an OK. Where the agent's tool shows a permission prompt for the command, approving it is the OK. The doors:
+  - **History:** deleting a branch or tag.
+  - **Uncommitted work and files:** `rm -rf`, `git reset --hard`, `git clean`, `git checkout <file>`, `git restore`, `git stash drop`, or the same loss by another command.
+  - **Data:** a migration that drops or renames, deletes, bulk updates in production, deleting a backup.
+  - **Releases:** a deploy, a store submission, a published package, a release tag.
+  - **Messages:** email, SMS, push notifications, posts and webhooks that reach people outside. Replies on the project's own pull requests don't need an OK.
+  - **Money:** payments, refunds, billing changes.
+  - **Access:** making anything public, changing who has access, creating or revoking keys. A committed secret counts as leaked: stop and say so.
+  - **Infrastructure:** deleting cloud resources, changing DNS.
+  - **This project's own:** <add them here, the only place they're listed>.
+- **Production stays out of the agent's reach.** No deploy keys or production credentials in a session; CI deploys after the maintainer merges. Protected paths are listed only in `CODEOWNERS`.
 
 ### 2. Privacy comes before convenience
 
 When a shortcut and privacy disagree, privacy wins, even in tests, messages and private notes.
 
 - Never use real people's data in code, tests, fixtures, logs, issues or messages. Tests use made-up values that can't belong to anyone.
-- Show `git status` before each commit. Stop if any file looks like real data; check the files meant to change are there, and that the message claims only what the diff contains.
+- Check `git status` before each commit, and show it where commit review is on. Stop if any file looks like real data; check the files meant to change are there, and that the message claims only what the diff contains.
 - **Each project chooses where its notes (plans, decisions, reviews) live, and its `AGENTS.md` says which.** Public notes go in `docs/`, where every worktree and the pull request review can read them; choose them only when the notes hold nothing private. Notes with business plans, people's details or anything else private live in a repository of their own, never in the public one, and public code and docs never point to it. Say the rule briefly in a comment instead.
 - Log nothing that could hold a user's data: no field values, names, keys or file contents.
 
@@ -75,7 +86,7 @@ After writing code, read it again as a reviewer: is there a simpler way, a share
 
 **Fix the class, not the instance.** A finding, a failure or a review comment names one case. Before fixing it, name the kind of problem and work out every case of that kind, then fix them together, and prefer the platform's own tool to a hand-made one. Concurrency means walking through two runs interleaved, step by step; a CI failure means listing every way a run can end. Before blaming an outside cause ("probably an outage"), check it.
 
-- **The maintainer reviews each commit; a reviewer agent reviews the spec before any code and the whole branch once, at its end**, without the maintainer's findings, so the two reviews stay independent. Check each of its findings against the code, then report three lists: what both found, what only the agent found (accepted or rejected, and why), and what only the maintainer found.
+- **The maintainer reviews each commit, or the whole branch at its push where commit review is off; a reviewer agent reviews the spec before any code and the whole branch once, at its end**, without the maintainer's findings, so the two reviews stay independent. Check each of its findings against the code, then report three lists: what both found, what only the agent found (accepted or rejected, and why), and what only the maintainer found.
 - **Reply to every review comment on a pull request**, from bots and people alike: name the fix commit and its test, or say why it isn't fixed. Before calling a pull request ready, check every thread has a reply.
 - **Guides and plans get several passes:** draft, check against the sources, against the other docs, against the real code, try them on the next real task, then trim.
 
@@ -88,18 +99,19 @@ A branch does what its edge list says. Edges found mid-branch go to the next bra
 The maintainer may plan in another tool or session that only sees what it's given. The notes are how it, and the agent's next session, know what happened.
 
 - **Once per branch, before its push, bring the notes up to date:** the current state, the plan, new or replaced decisions, the review notes, and the README or coding guide when the change affects them. Say what changed.
-- **A branch can span sessions.** Before a session ends, the notes name the next commit, and the plan marks approved commits with their hashes and the maintainer's notes, so the next session starts fresh (in Claude Code, `/clear`) with "continue from the notes". On resume, read only the current state.
+- **A branch can span sessions.** Before a session ends, the notes name the next commit, and the plan marks finished commits with their hashes and the maintainer's notes, so the next session starts fresh (in Claude Code, `/clear`) with "continue from the notes". On resume, read only the current state.
 - **Independent tasks can run in parallel: one worktree, one session and one branch each**, and each branch gets its own review at its end. Tasks that need each other's results, or keep changing the same files, aren't independent; run them one after another. Give each worktree its own build output and test devices or simulators, so runs don't collide.
 - **Ask the code graph before grepping**, where the project has one; the notes say what was decided, the graph says where it is. Check a surprising "not found" with grep: a graph can be behind.
 - Where the built UI differs from the design, say so in the notes.
 
 ### 9. Small steps a person can review
 
-The agent writes the code; the maintainer understands and approves each step, and a step they haven't understood isn't done, even when its tests pass. Each commit does one thing, says why, reads well on GitHub, and can be reviewed in 20–30 minutes. When diffs grow too big to review, reviews get skipped and the maintainer stops understanding their own code.
+The agent writes the code; the maintainer understands and approves each step, or the branch at its push where commit review is off, and a step they haven't understood isn't done, even when its tests pass. Each commit does one thing, says why, reads well on GitHub, and can be reviewed in 20–30 minutes. When diffs grow too big to review, reviews get skipped and the maintainer stops understanding their own code.
 
 - **About 200 changed lines at most per commit, not counting tests.** A pure move counts nothing. Each commit in a plan gets a size estimate; when one would be bigger, propose a split before starting it.
-- **Stop before each commit, and commit only on the maintainer's OK.** Once its tests pass and the linter and formatter are clean (so the hook won't refuse what was approved), show the files and lines changed (`git diff --stat`), the proposed message and what to look at first. Then the maintainer's review, the fixes, and their OK. Fixups, rebases and pushes wait for an OK of their own.
-- Before the first push, fold each fix into the commit it fixes (`git commit --fixup`, then a non-interactive autosquash). When that commit is already approved, show the fixup on its own first. After the push, one fix commit per review round. At most 15–20 commits per pull request; a plan of more than about 12 becomes two branches.
+- **Where commit review is on, stop before each commit, and commit only on the maintainer's OK.** Once its tests pass and the linter and formatter are clean (so the hook won't refuse what was approved), show the files and lines changed (`git diff --stat`), the proposed message and what to look at first. Then the maintainer's review, the fixes, and their OK. Fixups, rebases and pushes wait for an OK of their own.
+- **Where the project's `AGENTS.md` says "Commit review: off"**, commit once the tests pass and the linter and formatter are clean, and amend, fix up and rebase commits that haven't been pushed without asking. A commit that touches a path in `CODEOWNERS`, or a rewrite of one, still waits for the maintainer's OK, with its `Protected:` reason shown. So do the changes `agent-workflow dream` leaves in `docs/memory/`, and every push. Before a push, show the whole branch: each commit's message, `git diff --stat` against `main`, the Done when rows with their proof, and what to read first. If a reviewer agent reviewed it, say its findings are waiting, and show them, with how each was settled, only once the maintainer has given theirs or said they have none. A finding that needs the maintainer's decision doesn't wait: ask it as a plain question. Plan such a branch at about 600 changed lines outside tests, and split a bigger one, since it's read in one go.
+- Before the first push, fold each fix into the commit it fixes (`git commit --fixup`, then a non-interactive autosquash). Where commit review is on and that commit is already approved, show the fixup on its own first. After the push, one fix commit per review round. At most 15–20 commits per pull request; a plan of more than about 12 becomes two branches.
 - One branch per piece of work, never commits on `main`, messages in [Conventional Commits](https://www.conventionalcommits.org) form.
 - In a commit or pull request body, break lines only where a break is meant, never inside a sentence: GitHub keeps those breaks.
 - Edit a pull request description only from its current copy on GitHub (`gh pr view <n> --json body`), never from a local draft: review bots write into it, and a replaced body loses their part.

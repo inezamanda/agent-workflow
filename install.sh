@@ -314,13 +314,25 @@ project() {
         awk '$1 == "*" { found = 1 } END { exit !found }' "$owners" &&
             skip "$owners has a catch-all * line, so the hooks ask every commit for a \"Protected: <why>\" line"
     fi
-    # Claude asks before it edits a path CODEOWNERS lists. A settings.json of the project's own is never merged into.
+    # Claude asks before it edits a path CODEOWNERS lists, and before commands that can't be undone. A settings.json of
+    # the project's own is never merged into: what it lacks is printed.
     guard core/claude/protected-edit.sh .claude/hooks/protected-edit.sh
     if [ ! -e .claude/settings.json ]; then
         copy core/claude/settings.json .claude/settings.json
     elif ! grep -q 'protected-edit\.sh' .claude/settings.json; then
-        skip ".claude/settings.json is already there; add this hook to it, so Claude asks before it edits a path CODEOWNERS lists:"
+        skip ".claude/settings.json is already there; add this hook and these permission rules to it, so Claude asks before it edits a path CODEOWNERS lists or runs a command that can't be undone:"
         sed 's/^/  /' "$repo/core/claude/settings.json" >&2
+    # A rule under allow does the opposite, so it doesn't count; an ask rule the project denies is stricter, so it does.
+    elif rules="$(jq -r --slurpfile ours "$repo/core/claude/settings.json" '
+        $ours[0].permissions as $o | .permissions as $t |
+        (($o.deny - ($t.deny // []))[] | "deny: \(.)"),
+        (($o.ask - (($t.ask // []) + ($t.deny // [])))[] | "ask: \(.)")' .claude/settings.json 2>/dev/null)"; then
+        if [ -n "$rules" ]; then
+            skip ".claude/settings.json lacks these permission rules; add each to its list under permissions, so Claude stops before a command that can't be undone:"
+            printf '%s\n' "$rules" | sed 's/^/  /' >&2
+        fi
+    else
+        skip "couldn't read .claude/settings.json (is it valid JSON, and is jq installed?); compare its permissions with $repo/core/claude/settings.json"
     fi
     copy core/agents/code-reviewer.md .claude/agents/code-reviewer.md
     copy core/github/review.yml .github/workflows/review.yml
