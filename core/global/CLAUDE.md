@@ -49,7 +49,6 @@ Keep each agent's default model; don't set one model for all of them.
 
 - **Lookups** ("where is X", "what calls Y") that need a sweep across many files: use `caveman:cavecrew-investigator` or Explore, which both run on Haiku. Run a single grep or graphify query yourself. Never use the general-purpose agent for lookups: it runs on Opus.
 - **Reviewers**: pass `effort: "high"` on the call. The project's `code-reviewer` template already sets it; the reviewer that `superpowers:requesting-code-review` starts doesn't.
-- **A reviewer's prompt** holds only what the reviewer asks for (for the project's `code-reviewer`: which review, the spec's path, and in round 2 its round-1 findings), never the building session's reasoning. A reviewer told why the code is this way grades it the way the builder did.
 - **Searches that read code**, not just find it (tracing a data flow, listing what breaks if X changes): you may pass `model: sonnet` on that call.
 
 ## graphify
