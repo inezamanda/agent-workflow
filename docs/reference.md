@@ -15,6 +15,7 @@ The details behind the [README](../README.md): what a project gets, each guardra
 - `docs/templates/`: the spec, decisions log and edge list templates.
 - `docs/memory/README.md`: the index of the project's [memory](dreaming.md), empty until the first dream.
 - `.gitattributes`, which merges `docs/decisions.md` with `union` so the decisions log rarely conflicts.
+- `/build/` in `.gitignore`, for scratch files and the agent's proof. A project that already commits files in `build/` keeps it as it is, and the run says so.
 
 **Git hooks**
 

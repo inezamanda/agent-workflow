@@ -18,9 +18,9 @@
 
 <!-- One line per commit or per part, in the order they're in. -->
 
-## Screenshots or recording
+## Done when
 
-<!-- Before and after for anything on screen. Made-up data only, never a real person's. -->
+<!-- One line per row of the spec's Done when: the kind of proof (screenshot, recording, response, run output, or the maintainer's check by hand) and who checked it. The proof itself stays in build/proof/: don't paste its output here, since it holds local paths and, on a public repository, would be public. Say what ran on a real device, browser or server, and what didn't. Add images only by hand. Made-up data only, never a real person's. -->
 
 ## Flow
 
@@ -33,10 +33,6 @@
 ## Tests
 
 <!-- What you ran and the counts you saw; the new tests and that each failed first. -->
-
-## Where it runs
-
-<!-- What was checked on a real device, browser or server, and what wasn't. -->
 
 ## Risk
 

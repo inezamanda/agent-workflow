@@ -38,9 +38,13 @@ Sizes count non-test lines added and removed, about 200 at most per commit; a pu
 
 1. `<type(scope): message>`: <what it changes>. ~<lines>, <S, M, L or XL>.
 
-## Proof
+## Done when
 
-<How the branch shows it works: which tests run where, device runs, screenshots, what the maintainer checks by hand.>
+<!-- What good looks like, decided before any code and approved with the spec. One row per result someone can check as a user would see it: "a saved note shows in the list", "GET /notes returns the new note", "every slide of the deck renders". Passing tests alone aren't proof, since a test can be written to match the code. Proof is the thing working: a screenshot or recording (with screenshots of its key moments, since a reviewer reads images, not video), a request and its response, a script's real run and its output, or a test for logic. Keep it in the git-ignored build/proof/, so the reviewer can read it. Checked by is the agent wherever it can reach; the maintainer only where it can't, such as hardware no tool drives, and the row says why. -->
+
+| Result | Proof | Kept at | Checked by |
+|---|---|---|---|
+| <result> | <screenshot, recording, response, run output or test> | `build/proof/<file>` | <agent, or maintainer: why> |
 
 ## Docs to update
 
@@ -52,6 +56,7 @@ The planner checks each line before asking for a review; the reviewer checks the
 
 - [ ] Every claim about existing code has a `path:line`, read at the commit named in Context.
 - [ ] Every test names the mutation it catches.
+- [ ] Every Done when row names its proof, where it's kept and who checks it; the maintainer only where the agent can't reach, with why.
 - [ ] Every decision names who made it, and none is still **not decided**.
 - [ ] The edge list is approved, or the branch is a pure refactor.
 - [ ] Every commit has a size, and none is over about 200 lines.

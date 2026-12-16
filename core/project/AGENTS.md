@@ -15,3 +15,19 @@ Read these before working here:
 The plans, decisions and reviews are in `docs/`. The current plan names the next step, so start there when you resume. Templates for a branch's spec, the decisions log and an edge list are in `docs/templates/`.
 
 `docs/memory/` holds facts about the project that aren't rules or decisions, one note each, with `docs/memory/README.md` as their index. A note never overrides the rules, the decisions or the code, and an unverified one is a hint to check. `agent-workflow dream` keeps them up to date from finished sessions.
+
+## How to run and check it
+
+<!-- Filled in by the agent the first time it checks its own work here, and kept up to date as the project changes; the maintainer approves it like any change. It lives here, not in one tool's skill, because every agent tool reads this file. Never write a line as a dash followed by a path in backticks: agent-workflow reads each such line as a file to read. -->
+
+Run: <the command or steps that start the app, site, server or script>.
+
+Check: <how to reach each screen or endpoint, and the tools for it, such as a browser or the simulator>. The proof goes in `build/proof/`.
+
+Only the maintainer can check: <what the agent can't reach, and why, or "nothing">.
+
+The features, in the maintainer's words:
+
+| You say | It is | Where |
+|---|---|---|
+| <"the left sidebar"> | <the list of past chats> | <file or screen> |

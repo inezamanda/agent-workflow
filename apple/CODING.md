@@ -137,6 +137,6 @@ Add a comment when the code can't say it for itself: why something is done this 
 4. Can the logic be tested without UI, and is it?
 5. Did the new test fail first?
 6. What about empty, error, Dark Mode, large text and VoiceOver?
-7. Have you used the screen by hand? Every keyboard, sheet, picker and alert can be closed, nothing overlaps when the keyboard is up, and everything that can be tapped looks tappable.
+7. Has the screen been used by hand? The agent does it first, in the simulator, driving it with RocketSim's CLI where it can, and keeps screenshots, or a recording with screenshots of its key moments, in `build/proof/`. The maintainer checks what it can't reach, such as the camera or a real device. Every keyboard, sheet, picker and alert can be closed, nothing overlaps when the keyboard is up, and everything that can be tapped looks tappable.
 8. Does it behave the same on a device as in the simulator?
 9. Does it match the design, and does nothing on screen claim to work before it does?
