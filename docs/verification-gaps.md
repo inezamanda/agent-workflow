@@ -30,6 +30,8 @@ Three branches, in this order: proof first, since the reviewer and the checks bu
 
 ### Branch A: proof (rules 1 to 3). Light: docs and templates only.
 
+Done on `feat/proof`, 16 Dec 2026: f59a2a5 to a1a34c3 and the review record, not yet pushed. Its review is in `docs/proof.md`.
+
 | # | Change | Files | Rule | Clashes with |
 |---|---|---|---|---|
 | A1 | A "Done when" section in the spec, replacing Proof. Each line is a result someone can check, the proof that shows it (a test, a screenshot or video, run output, a request's response), where that proof is kept, and who checks it: the agent, or the maintainer by hand where the agent can't reach. For work that isn't an app: a deck gets every slide shown, a script or automation one real run end to end. No tool names: they belong to the platform guide and the project. | `core/templates/spec.md` | 1, 2 | Nothing |

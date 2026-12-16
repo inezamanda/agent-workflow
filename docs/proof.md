@@ -208,12 +208,45 @@ After commit 7, with the tests green: this repository has no `.claude/agents/cod
 - [x] The docs to update are listed.
 - [x] Every Done when row names its proof, where it's kept and who checks it.
 
+## Review
+
+One branch review, round 1, on 16 Dec 2026: a general-purpose agent at high effort, given `core/agents/code-reviewer.md` with its placeholders filled and the branch review line. Two lines were added to that prompt, neither with the building session's reasoning: the worktree's path, since the agent may start in the main checkout, and "read the rules if they aren't already in your context", since a general-purpose agent doesn't load this repository's `CLAUDE.md`. Each finding was checked against the code before it was accepted.
+
+| # | Finding | Verdict | What was done |
+|---|---|---|---|
+| 1 | Must: `install.sh` ignores `build/` even where the project commits files in it (Go's `build/ci`, electron-builder), so new files there drop out of commits | Accepted | 7bd8b1b: the run skips the line when git tracks anything in `build/` and says why; test `p9e`; a decisions row narrows the 2026-12-10 one |
+| 2 | Must: the PR template's Done when comment invites pasting run output, which holds local paths, into a pull request that's public on a public repository | Accepted | a1a34c3: one line per row naming the kind of proof and who checked it; the output stays in `build/proof/` |
+| 3 | Should: `p9b` can't catch "the call without `committed`", because the helper's local check also sees `build/` in `.gitignore`; Done when row 1 overstated "shown failing first" | Accepted | 7bd8b1b: `p9c`, where only `.git/info/exclude` ignores `build/`; that mutation, run in `build/proof/review-fixes.txt`, fails it |
+| 4 | Should: `p9` can't catch a `/build/` written without the newline guard, because the private-notes lines before it add the newline | Accepted | 7bd8b1b: `p9d`, a `.gitignore` of `dist` without a newline; a plain append, run in `build/proof/review-fixes.txt`, fails it |
+| 5 | Should: a stray edit to `p9`'s line dropped a space | Accepted | 7bd8b1b: undone |
+| 6 | Should: the comment cites principle 8, which is "Keep the sessions in step"; the scratch rule is in Rules: tools | Accepted | 7bd8b1b: the comment fixed. 2fc28cb's message and this spec's commit 2 text keep the old wording; rewording a commit needs the maintainer's OK |
+| 7 | Should: `docs/reference.md` lists what a project gets but not the new `.gitignore` line | Accepted | 7bd8b1b: one bullet |
+| 8 | Question: should the reviewer-prompt rule be in `core/global/AGENTS.md`, so tools other than Claude Code get it too? | Open | Left for the maintainer: the spec placed it in `core/global/CLAUDE.md` |
+| 9 | Question: projects set up before this branch keep the old templates, since a copy that's there is never overwritten. Should the run say so? | Open | Left for the maintainer; a candidate for `docs/verification-gaps.md`'s "After these" |
+
+The three lists from principle 6:
+
+- **Found by both:** none. The maintainer approved commits 1 to 3 as shown, then let the session commit the rest on its own, so there were no per-commit findings to compare.
+- **Found only by the reviewer:** findings 1 to 9.
+- **Found only by the building session, before the review:** the scrub hook refused commit 1 for an absolute path in the Handoff, made relative; commit 6's comment tripped the "no marker left" check with the words "files to read", reworded.
+
+Proof after the fixes: `build/proof/review-fixes.txt` (the new checks failing before the `install.sh` change, both mutations, then `sh` and `dash` passing). Round 2 wasn't run: this is a light branch, and each fix has its own test or mutation.
+
 ## Ledger
 
 | # | Commit | Hash | Maintainer's notes |
 |---|---|---|---|
-| | | | |
+| 1 | docs: plan the proof branch | f59a2a5 | OK; the Handoff's absolute path made relative after the scrub hook refused it |
+| 2 | feat(install): ignore build/ in every project | 2fc28cb | OK |
+| 3 | docs(templates): replace Proof with a Done when table | 6c7ea88 | OK |
+| 4 | docs(principles): the agent checks its own work first | 753c025 | Committed by the session, under the maintainer's go for the rest of the branch |
+| 5 | docs(apple): the agent uses the screen first | 8848477 | As 4 |
+| 6 | docs(project): say how to run and check the project | 8462c33 | As 4; the comment reworded to pass the marker check |
+| 7 | docs(agents): give reviewers no reasoning, and have them check the proof | 28eeddc | As 4 |
+| 7a | fix(install): leave a tracked build/ alone | 7bd8b1b | Review findings 1 and 3 to 7 |
+| 7b | docs(templates): keep proof output out of the pull request | a1a34c3 | Review finding 2 |
+| 8 | docs: record branch A's review | this commit | |
 
-Next: rename the branch to `feat/proof`, then commit 1.
+Next: the maintainer reads the changed templates and this review, answers questions 8 and 9, and gives the OK to push.
 
 Not in this branch: B (one-way doors), C (checks), the `core/` pass for iOS leftovers. Whether RocketSim drives the simulator camera is found out in the iOS app, not here.
