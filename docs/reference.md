@@ -17,6 +17,8 @@ The details behind the [README](../README.md): what a project gets, each guardra
 - `.gitattributes`, which merges `docs/decisions.md` with `union` so the decisions log rarely conflicts.
 - `/build/` in `.gitignore`, for scratch files and the agent's proof. A project that already commits files in `build/` keeps it as it is, and the run says so.
 
+`AGENTS.md` also holds the project's commit review switch. With `Commit review: on`, the agent stops before each commit. With `off`, it commits on its own and you review the whole branch at the push. Pushes, and commits that touch a path in `CODEOWNERS`, wait for you either way. A project set up before the switch existed needs the current `core/principles.md` in its `docs/principles.md` before you turn it off, since the older one says to stop before each commit.
+
 **Git hooks**
 
 - `scripts/hooks/`: `commit-msg`, `pre-commit`, `post-checkout`, `checks.sh` and `scrub.sh`. If you keep an existing copy that differs from `core/hooks/`, it warns you.

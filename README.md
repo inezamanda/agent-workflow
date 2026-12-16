@@ -1,6 +1,6 @@
 # agent-workflow
 
-A setup for working with [Claude Code](https://claude.com/claude-code) and other coding agents. The agent writes the code. You make the decisions, review every commit, and understand each step.
+A setup for working with [Claude Code](https://claude.com/claude-code) and other coding agents. The agent writes the code. You make the decisions, review every commit or each branch at its push, and understand each step.
 
 - **Instructions**: how an agent plans, proves, reviews and commits work, in every session and project.
 - **Guardrails**: git hooks, CI checks and a Claude Code hook that catch mistakes such as committing to `main` or editing a protected file.

@@ -192,6 +192,7 @@ check "project adds no decisions log of its own" [ ! -e docs/decisions.md ]
 check "project with public notes ignores only /build/" [ "$(cat .gitignore)" = /build/ ]
 check "project's AGENTS.md lists CONTRIBUTING.md, docs/principles.md and the memory index to read" \
     [ "$(reads)" = "$(printf 'CONTRIBUTING.md\ndocs/principles.md\ndocs/memory/README.md')" ]
+check "project's AGENTS.md has commit review on" grep -qx "Commit review: on" AGENTS.md
 check "project's AGENTS.md has no marker left" sh -c "! grep -q 'files to read' AGENTS.md"
 check "project's CLAUDE.md imports AGENTS.md, then CONTRIBUTING.md, docs/principles.md and the memory index" \
     [ "$(imports)" = "$(printf '@AGENTS.md\n@CONTRIBUTING.md\n@docs/principles.md\n@docs/memory/README.md')" ]
@@ -436,6 +437,7 @@ mkdir -p "$work/p17" && cd "$work/p17" && git init -q && printf '/src/ @us\n/.gi
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project: keeps a root CODEOWNERS" sh -c "[ ! -e .github/CODEOWNERS ] && [ \"\$(cat CODEOWNERS)\" = \"\$(printf '/src/ @us\n/.gitignore @us')\" ]"
 check "project: prints the template's lines to add" grep -qx '  /scripts/hooks/ @OWNER' "$work/out"
+check "project with its own CODEOWNERS is told /AGENTS.md" grep -qx "  /AGENTS.md @OWNER" "$work/out"
 check "project: names the CODEOWNERS it uses" sh -c "grep -qx '  /CODEOWNERS @OWNER' '$work/out' && ! grep -q '/.github/CODEOWNERS @OWNER' '$work/out'"
 check "project: doesn't print a line the file has" sh -c "! grep -qx '  /.gitignore @OWNER' '$work/out'"
 check "project: no warning without a catch-all line" sh -c "! grep -q 'catch-all' '$work/out'"

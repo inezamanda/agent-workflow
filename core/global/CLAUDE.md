@@ -28,7 +28,7 @@ Several plugins offer a skill for the same step. Use the one in the "Use" column
 | Check work before saying it's done | `superpowers:verification-before-completion` | `caveman:verify-and-stop` |
 | Review SwiftUI code | SwiftUI Pro (`swiftui-pro:swiftui-pro`) | Apple's `swiftui-specialist`, which is for writing SwiftUI, not reviewing it |
 | Review a branch | The project's `code-reviewer` agent. No project workflow: `superpowers:requesting-code-review` | `ponytail:ponytail-review`, `caveman:caveman-review`, `caveman:cavecrew-reviewer`, `engineering:code-review`, `feature-dev:code-reviewer` |
-| Finish a branch | "Guard-rails" in `AGENTS.md`: commit and push only with the user's OK | `superpowers:finishing-a-development-branch`, which offers to merge and push |
+| Finish a branch | "Guard-rails" in `AGENTS.md`: push only with the user's OK, and commit only with it unless the project switched commit review off | `superpowers:finishing-a-development-branch`, which offers to merge and push |
 
 Ponytail stays on for every step. The `engineering` and `feature-dev` plugins aren't installed by this setup; their rows only matter where someone has added them.
 
