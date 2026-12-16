@@ -70,6 +70,8 @@ Done on `feat/proof`, 16 Dec 2026: f59a2a5 to a1a34c3 and the review record, not
 
 A pass over `core/` for anything specific to the iOS app it was taken from, so a web or backend project can use it as it is.
 
+Projects set up before Branch A keep their old templates, since a copy that's there is never overwritten. In a later branch, `install.sh project` warns when a kept `docs/templates/` file differs from the clone's, with the existing `guard` helper; not for `docs/principles.md`, `AGENTS.md`, `code-reviewer.md` or the PR template, which projects fill in or adapt, so they would warn on every run. The iOS app's copies are brought up to date by hand, as a task in that repository (maintainer, 16 Dec).
+
 ## Review of this list
 
 A fresh reviewer (Opus 5.5, high, given only this file) found five musts and eight shoulds on 10 Dec; the main claims were checked against the files. All are carried out above: B3's missed clashes and the `Protected:` hole, proof the reviewer couldn't reach, `install.sh` skipping an existing `settings.json`, the hook's false positives, the overstated `ask` rules, three copies of the door list, merges and force-pushes back to "never", A5's overlap, iOS tool names out of core, the template's overlapping sections, C4's overlap with C1.

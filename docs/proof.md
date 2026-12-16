@@ -221,14 +221,16 @@ One branch review, round 1, on 16 Dec 2026: a general-purpose agent at high effo
 | 5 | Should: a stray edit to `p9`'s line dropped a space | Accepted | 7bd8b1b: undone |
 | 6 | Should: the comment cites principle 8, which is "Keep the sessions in step"; the scratch rule is in Rules: tools | Accepted | 7bd8b1b: the comment fixed. 2fc28cb's message and this spec's commit 2 text keep the old wording; rewording a commit needs the maintainer's OK |
 | 7 | Should: `docs/reference.md` lists what a project gets but not the new `.gitignore` line | Accepted | 7bd8b1b: one bullet |
-| 8 | Question: should the reviewer-prompt rule be in `core/global/AGENTS.md`, so tools other than Claude Code get it too? | Open | Left for the maintainer: the spec placed it in `core/global/CLAUDE.md` |
-| 9 | Question: projects set up before this branch keep the old templates, since a copy that's there is never overwritten. Should the run say so? | Open | Left for the maintainer; a candidate for `docs/verification-gaps.md`'s "After these" |
+| 8 | Question: should the reviewer-prompt rule be in `core/global/AGENTS.md`, so tools other than Claude Code get it too? | Accepted by the maintainer | 8351f75: one sentence on the global `AGENTS.md`'s Review bullet, removed from `core/global/CLAUDE.md`, with a decisions row |
+| 9 | Question: projects set up before this branch keep the old templates, since a copy that's there is never overwritten. Should the run say so? | Deferred by the maintainer | A later branch warns when a kept `docs/templates/` file differs, with `guard`; the iOS app is updated by hand. Recorded in `docs/verification-gaps.md`'s "After these" |
 
 The three lists from principle 6:
 
 - **Found by both:** none. The maintainer approved commits 1 to 3 as shown, then let the session commit the rest on its own, so there were no per-commit findings to compare.
 - **Found only by the reviewer:** findings 1 to 9.
 - **Found only by the building session, before the review:** the scrub hook refused commit 1 for an absolute path in the Handoff, made relative; commit 6's comment tripped the "no marker left" check with the words "files to read", reworded.
+
+The Done when row on wording was the maintainer's; at their request the agent read the changed principles, spec template, PR template, project `AGENTS.md`, Apple checklist and reviewer item in full. It found one plain mistake, fixed in the commit after this review's record: the Apple checklist said "screenshots or a recording", where principle 5 and the spec template pair a recording with screenshots of its key moments. Nothing else changes meaning. The maintainer accepted this in place of their own read-through, and left 2fc28cb's message and this spec's commit 2 text citing principle 8 as they are.
 
 Proof after the fixes: `build/proof/review-fixes.txt` (the new checks failing before the `install.sh` change, both mutations, then `sh` and `dash` passing). Round 2 wasn't run: this is a light branch, and each fix has its own test or mutation.
 
@@ -245,8 +247,10 @@ Proof after the fixes: `build/proof/review-fixes.txt` (the new checks failing be
 | 7 | docs(agents): give reviewers no reasoning, and have them check the proof | 28eeddc | As 4 |
 | 7a | fix(install): leave a tracked build/ alone | 7bd8b1b | Review findings 1 and 3 to 7 |
 | 7b | docs(templates): keep proof output out of the pull request | a1a34c3 | Review finding 2 |
-| 8 | docs: record branch A's review | this commit | |
+| 8 | docs: record branch A's review | 79fd225 | |
+| 8a | docs(agents): put the reviewer-prompt rule where every tool reads it | 8351f75 | Review question 8, accepted |
+| 8b | docs: settle the review's questions and fix the Apple checklist | this commit | The read-through, at the maintainer's request |
 
-Next: the maintainer reads the changed templates and this review, answers questions 8 and 9, and gives the OK to push.
+Next: push `feat/proof` and open the pull request; merging is the maintainer's.
 
 Not in this branch: B (one-way doors), C (checks), the `core/` pass for iOS leftovers. Whether RocketSim drives the simulator camera is found out in the iOS app, not here.
