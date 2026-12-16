@@ -394,6 +394,8 @@ project() {
         grep -qxF "docs/decisions.md merge=union" .gitattributes 2>/dev/null &&
             skip "the root .gitattributes still merges the decisions log, which is in the private notes now; remove its line docs/decisions.md merge=union"
     fi
+    # Scratch copies, worktrees and the agent's proof go in build/, which is never committed (principles 5 and 8).
+    ignore build/ "for scratch files and the agent's proof" committed
 
     # An AGENTS.md or CLAUDE.md that's already there may hold the project's own rules, so it's never rewritten.
     # Every tool reads AGENTS.md, which says what to read; Claude Code reads CLAUDE.md, which imports the same files.

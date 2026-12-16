@@ -189,7 +189,7 @@ check "project links .claude/skills to .agents/skills" [ "$(readlink .claude/ski
 check "the .claude/skills link resolves" [ -f .claude/skills/README.md ]
 check "project's .gitattributes merges the decisions log with union" grep -qxF "docs/decisions.md merge=union" .gitattributes
 check "project adds no decisions log of its own" [ ! -e docs/decisions.md ]
-check "project with public notes leaves .gitignore alone" [ ! -e .gitignore ]
+check "project with public notes ignores only /build/" [ "$(cat .gitignore)" = /build/ ]
 check "project's AGENTS.md lists CONTRIBUTING.md, docs/principles.md and the memory index to read" \
     [ "$(reads)" = "$(printf 'CONTRIBUTING.md\ndocs/principles.md\ndocs/memory/README.md')" ]
 check "project's AGENTS.md has no marker left" sh -c "! grep -q 'files to read' AGENTS.md"
@@ -210,6 +210,7 @@ check "project with the template's CONTRIBUTING.md doesn't warn about its types"
 echo mine > docs/principles.md
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "a second project run keeps an edited template" [ "$(cat docs/principles.md)" = mine ]
+check "a second project run adds no second /build/" [ "$(grep -cx /build/ .gitignore)" -eq 1 ]
 check "a second project run says it kept it" grep -q "kept docs/principles.md" "$work/out"
 check "a second project run keeps the skills link" [ "$(readlink .claude/skills)" = ../.agents/skills ]
 check "a second project run says nothing about the skills link" sh -c "! grep -q 'claude/skills' '$work/out'"
@@ -359,8 +360,13 @@ check "an adapted docs/CLAUDE.md is left as it was" [ "$(cat docs/CLAUDE.md)" = 
 check "an adapted docs/CLAUDE.md doesn't get the principles beside it" [ ! -e docs/principles.md ]
 check "it says how to rename an adapted copy" grep -qF "git mv docs/CLAUDE.md docs/principles.md" "$work/out"
 
+# A .gitignore that already ignores build/ is kept as it is
+mkdir -p "$work/p9b" && cd "$work/p9b" && git init -q && printf 'build/\n' > .gitignore || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project keeps an existing build/ line and adds no /build/" [ "$(cat .gitignore)" = build/ ]
+
 # Private notes: docs/ is git-ignored, so AGENTS.md and CLAUDE.md, which name files in it, are ignored too
-mkdir -p "$work/p9" && cd "$work/p9" && git init -q && printf '/docs/' > .gitignore || exit 1
+mkdir -p "$work/p9"&& cd "$work/p9" && git init -q && printf '/docs/' > .gitignore || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "private notes: project succeeds" [ $? -eq 0 ]
 check "private notes: AGENTS.md is git-ignored" git check-ignore -q AGENTS.md
