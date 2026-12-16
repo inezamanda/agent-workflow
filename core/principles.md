@@ -33,7 +33,18 @@ The design doc and the decisions log are binding. Where the design doc has falle
 - **Mid-branch questions get the maintainer's answer first too.** Ask "what would you do here?", wait, then agree or disagree and say why.
 - When an instruction is unclear or contradicts an earlier decision, ask; don't guess.
 - Ask before structural changes (splitting files, changing access levels, adding abstractions), before any new dependency, and before switching off a safety check of the language or the linter.
-- Push a branch and open its pull request only when the maintainer asks. Never merge, force-push, or add or change a remote.
+- Push a branch and open its pull request only when the maintainer asks. Show what will be pushed first; where the agent's tool then shows a permission prompt for the push, approving it is the OK. Never merge, force-push, or add or change a remote.
+- **A person approves each one-way door**, an action that can't be undone or that reaches people outside. Right before it, name the action, its target and what can't be undone, then wait. One OK covers one action, and a step in an approved plan isn't an OK. Where the agent's tool shows a permission prompt for the command, approving it is the OK. The doors:
+  - **History:** deleting a branch or tag.
+  - **Uncommitted work and files:** `rm -rf`, `git reset --hard`, `git clean`, `git checkout <file>`, `git restore`, `git stash drop`, or the same loss by another command.
+  - **Data:** a migration that drops or renames, deletes, bulk updates in production, deleting a backup.
+  - **Releases:** a deploy, a store submission, a published package, a release tag.
+  - **Messages:** email, SMS, push notifications, posts and webhooks that reach people outside. Replies on the project's own pull requests don't need an OK.
+  - **Money:** payments, refunds, billing changes.
+  - **Access:** making anything public, changing who has access, creating or revoking keys. A committed secret counts as leaked: stop and say so.
+  - **Infrastructure:** deleting cloud resources, changing DNS.
+  - **This project's own:** <add them here, the only place they're listed>.
+- **Production stays out of the agent's reach.** No deploy keys or production credentials in a session; CI deploys after the maintainer merges. Protected paths are listed only in `CODEOWNERS`.
 
 ### 2. Privacy comes before convenience
 
