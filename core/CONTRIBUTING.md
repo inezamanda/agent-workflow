@@ -59,6 +59,7 @@ What the checks can't catch:
 - a pull request that changes `checks.yml` itself, which runs as the pull request has it. Closing that takes an organization's required workflow (GitHub Team or Enterprise) or a second reviewer;
 - a merge commit's own changes, locally or in CI, such as a protected change, a notes file or a line pointing into the notes added while resolving a conflict, here or in GitHub's conflict editor. CI checks only a merge's message;
 - an edit made from the shell rather than Claude's Edit tool: nothing asks first, though the commit still needs its `Protected:` line;
+- a command written another way than the permission rules in `.claude/settings.json` expect, such as `git -C . push`, `git checkout -qf`, `/bin/rm` or one inside `bash -c`, and `git checkout <file>` without `--`, which looks like switching branches. The rules cover Claude Code only;
 - a pull request whose base has no hooks, or older ones, is checked with its own, and one whose base has no `CODEOWNERS` protects nothing;
 - git matches `CODEOWNERS` patterns more widely than GitHub: `a/*` also covers `a/b/c`, and a line without an owner still protects its paths.
 

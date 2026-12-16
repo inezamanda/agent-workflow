@@ -1,4 +1,45 @@
 {
+  "permissions": {
+    "deny": [
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(gh pr merge *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git reset *--hard*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout * .)",
+      "Bash(git checkout -f*)",
+      "Bash(git checkout * -f*)",
+      "Bash(git checkout *--force*)",
+      "Bash(git switch -f*)",
+      "Bash(git switch * -f*)",
+      "Bash(git switch *--force*)",
+      "Bash(git switch *--discard-changes*)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear)",
+      "Bash(git worktree remove -f*)",
+      "Bash(git worktree remove * -f*)",
+      "Bash(git worktree remove *--force*)",
+      "Bash(git branch -D *)",
+      "Bash(git branch * -D*)",
+      "Bash(git branch -d *)",
+      "Bash(git branch * -d*)",
+      "Bash(git branch *--delete*)",
+      "Bash(git tag -d *)",
+      "Bash(git tag * -d*)",
+      "Bash(git tag *--delete*)",
+      "Bash(rm -*)",
+      "Bash(rm * -*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

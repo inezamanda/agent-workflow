@@ -466,9 +466,27 @@ check "project --apple: names pre-commit-swift among the hooks to move" grep -q 
 mkdir -p "$work/p19/.claude" && cd "$work/p19" && git init -q && printf '{"model":"x"}\n' > .claude/settings.json || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project: keeps settings.json" sh -c "[ \"\$(cat .claude/settings.json)\" = '{\"model\":\"x\"}' ] && grep -q 'protected-edit.sh' '$work/out'"
+check "project: prints the permission rules with the hook" grep -qF 'Bash(git push *)' "$work/out"
 mkdir -p "$work/p20/.claude" && cd "$work/p20" && git init -q && cp "$src/core/claude/settings.json" .claude/ || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project: no block when the hook is named" sh -c "! grep -q 'settings.json is already there' '$work/out'"
+check "project: lists no rules when none is missing" sh -c "! grep -q 'lacks these permission rules' '$work/out'"
+# With the hook there, only the rules it lacks are printed, each with its list. A rule under allow does the opposite of
+# asking, so it counts as missing; an ask rule the project denies is stricter, so it doesn't.
+mkdir -p "$work/p27/.claude" && cd "$work/p27" && git init -q && jq '.permissions.deny -= ["Bash(gh pr merge *)"]
+    | .permissions.ask -= ["Bash(git clean *)", "Bash(git push *)", "Bash(git stash clear)"]
+    | .permissions.allow = ["Bash(git push *)"] | .permissions.deny += ["Bash(git stash clear)"]' \
+    "$src/core/claude/settings.json" > .claude/settings.json && cp .claude/settings.json "$work/p27.json" || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project: lists only the permission rules settings.json lacks" sh -c "grep -qxF '  deny: Bash(gh pr merge *)' '$work/out' &&
+    grep -qxF '  ask: Bash(git clean *)' '$work/out' && ! grep -qF 'Bash(rm -*)' '$work/out'"
+check "project: a rule under allow still counts as missing" grep -qxF '  ask: Bash(git push *)' "$work/out"
+check "project: an ask rule the project denies isn't listed" sh -c "grep -qxF '  ask: Bash(git clean *)' '$work/out' &&
+    ! grep -qF 'Bash(git stash clear)' '$work/out'"
+check "project: keeps a settings.json that lacks rules" cmp -s .claude/settings.json "$work/p27.json"
+mkdir -p "$work/p28/.claude" && cd "$work/p28" && git init -q && echo '{"hooks": protected-edit.sh' > .claude/settings.json || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project: says so when settings.json can't be read" grep -q "couldn't read .claude/settings.json" "$work/out"
 
 mkdir -p "$work/p21/.github/workflows" && cd "$work/p21" && git init -q && echo 'name: ours' > .github/workflows/checks.yml || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1

@@ -31,7 +31,7 @@ The details behind the [README](../README.md): what a project gets, each guardra
 
 **Claude Code**
 
-- `.claude/settings.json` and `.claude/hooks/protected-edit.sh`, which ask before Claude edits a protected path. If you keep an existing `settings.json`, it prints the block to add.
+- `.claude/settings.json` and `.claude/hooks/protected-edit.sh`, which ask before Claude edits a protected path or runs a command that can't be undone. If you keep an existing `settings.json`, it prints the block to add, or only the permission rules it lacks.
 - `.claude/agents/code-reviewer.md`: a read-only reviewer for a whole branch.
 - `.agents/skills/` for the project's own skills, with a `.claude/skills` link to it.
 
@@ -49,7 +49,7 @@ Everything above, plus:
 
 ## Guardrails
 
-The first four apply to every agent tool, since they check commits and pull requests. The fifth is Claude Code's, and catches a mistake earlier.
+The first four apply to every agent tool, since they check commits and pull requests. The last two are Claude Code's, and catch a mistake earlier.
 
 | # | Where | What it checks |
 |---|---|---|
@@ -58,6 +58,7 @@ The first four apply to every agent tool, since they check commits and pull requ
 | 3 | CI, `checks.yml` | Both hooks again on every commit of a pull request, using the base branch's copies, so a skipped hook is still caught. |
 | 4 | GitHub ruleset | Set by hand on `main`: requires a pull request and the `checks` status, and blocks force pushes. `.github/CODEOWNERS` is the one list of protected paths. |
 | 5 | Claude Code hook | Runs before Claude edits or writes a file (a `PreToolUse` hook), and asks you first if the path is protected. |
+| 6 | Claude Code permissions | Rules in `.claude/settings.json`: refuse a merge or a force-push, and ask before any other push and before commands that lose work, such as `rm -rf`, `git reset --hard`, `git clean` or deleting a branch. They ask even in auto and bypass mode; `dontAsk` mode and `claude -p` refuse instead. |
 
 These guard against mistakes, not against someone determined to get past them: the author holds the maintainer's credentials. `CONTRIBUTING.md` lists what they can't catch.
 
@@ -148,7 +149,7 @@ core/                    for any project
   hooks/                 git hooks that check each commit and its message
   github/                CI checks, a Claude review of each pull request, a PR template, CODEOWNERS
   checks/                the script CI runs
-  claude/                a Claude Code hook that asks before editing a protected path
+  claude/                Claude Code's settings: a hook that asks before editing a protected path, and the permission rules
   agents/                a branch reviewer, and an experimental test writer (not copied)
   skills/                how a project keeps its own skills
   CLAUDE.md              forwards to global/CLAUDE.md, for older installs

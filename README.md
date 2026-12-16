@@ -47,6 +47,7 @@ Hooks and CI check every commit and pull request, whatever agent tool made them:
 - **CI** (`checks.yml`): both hooks again on every commit of a pull request.
 - **GitHub ruleset**: set by hand on `main`.
 - **Claude Code hook**: asks before Claude edits a protected path (`.github/CODEOWNERS` is the one list).
+- **Claude Code permissions**: ask before a push or a command that loses work, such as `rm -rf` or `git reset --hard`, and refuse merges and force-pushes.
 
 They guard against mistakes, not against someone determined to get past them. The full table and what they can't catch: [`docs/reference.md`](docs/reference.md) and `CONTRIBUTING.md`.
 
