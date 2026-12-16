@@ -127,20 +127,28 @@ This spec, and the decision rows. `docs/decisions.md` gets one row per choice ab
     "Bash(git checkout .)",
     "Bash(git checkout * .)",
     "Bash(git checkout -f*)",
+    "Bash(git checkout * -f*)",
     "Bash(git checkout *--force*)",
     "Bash(git switch -f*)",
+    "Bash(git switch * -f*)",
     "Bash(git switch *--force*)",
     "Bash(git switch *--discard-changes*)",
     "Bash(git restore *)",
     "Bash(git stash drop *)",
     "Bash(git stash clear)",
     "Bash(git worktree remove -f*)",
+    "Bash(git worktree remove * -f*)",
     "Bash(git worktree remove *--force*)",
     "Bash(git branch -D *)",
+    "Bash(git branch * -D*)",
+    "Bash(git branch -d *)",
+    "Bash(git branch * -d*)",
     "Bash(git branch *--delete*)",
     "Bash(git tag -d *)",
+    "Bash(git tag * -d*)",
     "Bash(git tag *--delete*)",
-    "Bash(rm -*)"
+    "Bash(rm -*)",
+    "Bash(rm * -*)"
   ]
 }
 ```
@@ -295,10 +303,36 @@ Spec review, round 1, 16 Dec 2026: a fresh general-purpose agent at high effort.
 
 Round 2 wasn't run: the fixes are small, and the branch review covers them.
 
+Branch review, 16 Dec 2026: another fresh agent at high effort, given the reviewer file and the branch review line. No Must fix. Each finding was checked against the code before it was accepted, and the fixes were folded into the commits they belong to.
+
+| # | Finding | Verdict | What was done |
+|---|---|---|---|
+| 1 | Should: `-f` after the argument (`git checkout main -f`) gets past the rules, and `git branch x -D` and `git tag v1 -d` have the same shape | Accepted | 02977f4: rules for the whole group, GNU's `rm junk -rf` included; `git checkout -qf` listed as a gap |
+| 2 | Should: `git branch -d` isn't asked about, though the docs say deleting a branch is | Accepted | 02977f4: rules for `-d` before and after the name |
+| 3 | Should: "approving the prompt is the OK" doesn't reach `git push` in the texts | Accepted | 82f6459 and 2c09e56: said in principle 1's push bullet and the Guard-rails push row |
+| 4 | Should: nothing shipped says that dream's notes still wait when review is off | Accepted | 2c09e56: in principle 9 and the switch's comment |
+| 5 | Should: `dontAsk` mode refuses rather than asks | Accepted | 02977f4: `docs/reference.md` |
+| 6 | Question: with review off, what if a finding needs the maintainer's decision, or there was no reviewer? | Accepted | 2c09e56: such a finding is asked as a plain question, and the sentence applies only where a reviewer ran |
+| 7 | Question: an `ask` rule on `git commit *Protected:*`? | Rejected | It misses `git commit -F`, and with review on it would ask twice for one commit. `commit-msg` still wants the line, and the push shows each message |
+
+The three lists from principle 6:
+
+- **Found by both:** none. The maintainer gave one go for the branch's commits after the second grill, so there were no per-commit findings to compare.
+- **Found only by the reviewers:** the findings in both tables.
+- **Found only by the maintainer:** none yet; their look at the branch comes at the push.
+
+The maintainer tried `git push origin x` in a normal session on 16 Dec: the prompt named the rule, said that it overrides auto mode, and offered only Yes and No.
+
+The texts under Commits are the ones agreed before the build; the two tables above say where the committed wording differs.
+
 ## Ledger
 
 | # | Commit | Hash | Maintainer's notes |
 |---|---|---|---|
-| | | | |
+| 1 | docs: plan the one-way doors branch | 70ff55e | OK, after a second grill; then one go for the rest of the branch |
+| 2 | feat(install): ask before commands that can't be undone | 02977f4 | Committed by the session; review findings 1, 2 and 5 folded in |
+| 3 | docs(principles): a person approves each one-way door | 82f6459 | As 2; finding 3 |
+| 4 | feat(project): let a project switch off commit review | 2c09e56 | As 2; findings 3, 4 and 6 |
+| 5 | docs: record branch B's review | this commit | As 2 |
 
-Next: commit 1.
+Next: the maintainer reads the branch, then the push and its pull request. Merging is theirs.
