@@ -394,8 +394,14 @@ project() {
         grep -qxF "docs/decisions.md merge=union" .gitattributes 2>/dev/null &&
             skip "the root .gitattributes still merges the decisions log, which is in the private notes now; remove its line docs/decisions.md merge=union"
     fi
-    # Scratch copies, worktrees and the agent's proof go in build/, which is never committed (principles 5 and 8).
-    ignore build/ "for scratch files and the agent's proof" committed
+    # Scratch copies, worktrees and the agent's proof go in build/, which is never committed (principle 5 and the
+    # rule on scratch copies). A project that commits files in build/ keeps it as it is: ignoring it would leave
+    # new files there out of commits.
+    if [ -n "$(git ls-files -- build 2>/dev/null)" ]; then
+        skip "build/ is tracked, so it isn't ignored; keep scratch files and the agent's proof in another git-ignored folder"
+    else
+        ignore build/ "for scratch files and the agent's proof" committed
+    fi
 
     # An AGENTS.md or CLAUDE.md that's already there may hold the project's own rules, so it's never rewritten.
     # Every tool reads AGENTS.md, which says what to read; Claude Code reads CLAUDE.md, which imports the same files.

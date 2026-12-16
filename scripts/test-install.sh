@@ -364,9 +364,22 @@ check "it says how to rename an adapted copy" grep -qF "git mv docs/CLAUDE.md do
 mkdir -p "$work/p9b" && cd "$work/p9b" && git init -q && printf 'build/\n' > .gitignore || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "project keeps an existing build/ line and adds no /build/" [ "$(cat .gitignore)" = build/ ]
+# Only a committed rule counts: build/ ignored by .git/info/exclude alone, which CI never sees, still gets the line
+mkdir -p "$work/p9c" && cd "$work/p9c" && git init -q && echo build/ >> .git/info/exclude || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project adds /build/ when only .git/info/exclude ignores it" [ "$(cat .gitignore)" = /build/ ]
+# A last line without a newline stays whole, with /build/ on a line of its own
+mkdir -p "$work/p9d" && cd "$work/p9d" && git init -q && printf 'dist' > .gitignore || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project adds /build/ after a last line without a newline" [ "$(cat .gitignore)" = "$(printf 'dist\n/build/')" ]
+# A build/ the project commits, such as Go's build/ci, isn't ignored, or new files in it would be left out of commits
+mkdir -p "$work/p9e/build" && cd "$work/p9e" && git init -q && echo x > build/ci.yml && git add build/ci.yml || exit 1
+PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
+check "project doesn't ignore a tracked build/" [ ! -e .gitignore ]
+check "project says why it left a tracked build/ alone" grep -q "build/ is tracked" "$work/out"
 
 # Private notes: docs/ is git-ignored, so AGENTS.md and CLAUDE.md, which name files in it, are ignored too
-mkdir -p "$work/p9"&& cd "$work/p9" && git init -q && printf '/docs/' > .gitignore || exit 1
+mkdir -p "$work/p9" && cd "$work/p9" && git init -q && printf '/docs/' > .gitignore || exit 1
 PATH="$fakes:$base" "$src/install.sh" project > "$work/out" 2>&1
 check "private notes: project succeeds" [ $? -eq 0 ]
 check "private notes: AGENTS.md is git-ignored" git check-ignore -q AGENTS.md

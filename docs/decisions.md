@@ -87,6 +87,7 @@ The log is append-only: a changed decision gets a new row that names the row it 
 | 2026-12-10 | Review | A reviewer's prompt holds only what the reviewer asks for, never the building session's reasoning. | A reviewer told why the code is this way grades it the way the builder did. | maintainer |
 | 2026-12-10 | Review | No second model as a grader for now; Codex by hand when there's time, and the 2026-11-28 Tools row on other tools stands. Docs-only and light work get no review unless asked. | Only a Claude subscription. Light stays cheap on purpose. | maintainer |
 | 2026-12-10 | Process | Branch A is light: no spec review, one branch review at the end. | Its to-do list was already reviewed by a fresh reviewer. | maintainer |
+| 2026-12-16 | Install | A project that commits files in `build/` doesn't get `/build/` ignored; the run says so, and its proof goes in another git-ignored folder. Narrows the 2026-12-10 row that every project run ignores `/build/`. | Some layouts commit `build/` (Go's `build/ci`, electron-builder's icons), and ignoring it would leave new files there out of commits without a word. | agent, on the branch reviewer's finding |
 
 ## Open questions
 
