@@ -67,7 +67,7 @@ Reproduce a bug first (a failing test, a device run, the actual error), then fix
 What matters is what happens on the user's device, browser or server. Simulators, emulators and local setups differ in storage, permissions, the keychain, biometrics, notifications and timing.
 
 - Run on a real device whenever a change touches system storage, file attributes, permissions, the keychain or biometrics.
-- Give the maintainer a build to check right after the branch's last commit passes its tests, and run the review while they check. The full suite comes last, at the push, after every finding is settled; a full run started earlier goes stale with the first fix.
+- **The agent checks its own work first, the way a user would**, once the branch's last commit passes its tests. It runs the app, page, server or script, goes through each row of the spec's Done when, and keeps what it saw in `build/proof/`: screenshots, a recording with screenshots of its key moments, a response, the output. It shows these to the maintainer, with the rows it couldn't reach, which the maintainer checks by hand. The review runs meanwhile. The full suite comes last, at the push, after every finding is settled; a full run started earlier goes stale with the first fix.
 
 ### 6. Question the work before anyone else sees it
 

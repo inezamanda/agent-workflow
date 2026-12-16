@@ -18,9 +18,9 @@
 
 <!-- One line per commit or per part, in the order they're in. -->
 
-## Screenshots or recording
+## Done when
 
-<!-- Before and after for anything on screen. Made-up data only, never a real person's. -->
+<!-- The spec's Done when rows, each with what showed it: the agent's screenshot, recording, response or run output, or the maintainer's check by hand. Say what ran on a real device, browser or server, and what didn't. Add images only by hand: on a public repository they're public. Made-up data only, never a real person's. -->
 
 ## Flow
 
@@ -33,10 +33,6 @@
 ## Tests
 
 <!-- What you ran and the counts you saw; the new tests and that each failed first. -->
-
-## Where it runs
-
-<!-- What was checked on a real device, browser or server, and what wasn't. -->
 
 ## Risk
 
